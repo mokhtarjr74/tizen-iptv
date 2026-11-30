@@ -35,7 +35,7 @@ Needs: the laptop and the TV on the home network, Tizen Studio CLI in `~/tizen-s
 certificate profile `iptv` (in `~/SamsungCertificate/iptv`).
 
 1. TV Developer Mode must be on with this laptop's IP as host: on the TV open **Apps**, press
-   **1 2 3 4 5**, turn Developer Mode **On**, enter the laptop IP (now `<laptop-ip>`), then restart the TV.
+   **1 2 3 4 5**, turn Developer Mode **On**, enter the laptop's IP, then restart the TV.
    If the laptop's IP changes, do this again.
 2. From this folder:
 
@@ -43,15 +43,15 @@ certificate profile `iptv` (in `~/SamsungCertificate/iptv`).
    bash build.sh
    ```
 
-   It runs the tests, packages `app/` into a signed `IPTV.wgt`, installs it on `192.168.1.6` and starts it.
-   Other TV IP: `TV=192.168.1.x bash build.sh`.
+   It runs the tests, packages `app/` into a signed `IPTV.wgt`, installs it on the TV and starts it.
+   The TV's IP defaults to `192.168.1.6`. For another: `TV=<tv-ip> bash build.sh`.
 
 Reinstalling keeps your login and favorites on the TV.
 
 ## Certificate: re-sign over time
 
-The app is installed as a developer app, signed with your Samsung certificate. It is tied to this TV
-(device ID `<device-id>`).
+The app is installed as a developer app, signed with your Samsung certificate. It only installs on
+the TV whose device ID is in the distributor certificate.
 
 - Both the author and distributor certificates **expire on 30 Nov 2027**. After that a fresh install
   fails, and the installed app may stop opening. Before then: open the Certificate Manager
@@ -65,9 +65,9 @@ The app is installed as a developer app, signed with your Samsung certificate. I
 
 ## If something doesn't work
 
-- **"Could not connect" or channels/guide won't load:** check the home Pi-hole on `<pihole-ip>`
-  first. Its blocklists can block IPTV or EPG domains. Look in the Pi-hole query
-  log for the provider's domain and allow it.
+- **"Could not connect" or channels/guide won't load:** if your network has an ad blocker such as
+  Pi-hole, its blocklists can block IPTV or EPG domains. Look in its query log for the provider's domain and
+  allow it.
 - **"Cannot play this (no response…)"** after 20 s: the stream is down or uses a format the TV can't play.
   Try another channel. Settings → Reload lists if the provider changed things.
 - The TV is on Wi-Fi. If streams stutter, a cable or the 5 GHz band helps more than any app setting.
@@ -86,3 +86,4 @@ Settings → Change login.
 
 Files: `app/` is everything that goes on the TV (`lib.js` URL helpers, `app.js` UI/keys/player).
 `dev/` holds tests and the fake provider. `docs/` holds the design and plan.
+Fonts: IBM Plex, under the SIL Open Font License 1.1.
