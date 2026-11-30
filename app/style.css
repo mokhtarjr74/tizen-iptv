@@ -185,5 +185,6 @@ body.full #ui, body.full #bg, body.full #scrim { display: none; }
 #lerr { color: #ff8a80; min-height: 40px; font-size: 24px; }
 #lng { display: flex; justify-content: flex-end; margin-bottom: 24px; }
 #lng span { height: 52px; line-height: 52px; padding: 0 20px; border-radius: 10px; color: var(--text-2); font-size: 24px; margin-inline-start: 8px; }
+#lng span, #login #go { cursor: pointer; user-select: none; }
 #lng span.on { color: var(--text); background: var(--raised); }
 #lng.focus span.on { background: var(--focus-bg); color: var(--focus-ink); }

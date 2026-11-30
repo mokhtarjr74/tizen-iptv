@@ -28,7 +28,7 @@ var WORDS = {
     select: 'Select', pause: 'Pause', seek: '30 s', language: 'Language', langName: 'English', account: 'Account',
     changeLogin: 'Change login', reload: 'Reload lists', user: 'Username', status: 'Status', expires: 'Expires', never: 'Never',
     connections: 'Connections', server: 'Server', signin: 'Sign in to your IPTV',
-    signinNote: 'Xtream Codes details from your provider. Saved only on this TV.', pass: 'Password', connect: 'Connect',
+    signinNote: 'Xtream Codes details from your provider. Saved only on this device.', pass: 'Password', connect: 'Connect',
     fill: 'Fill in all three fields', noChannel: 'No channel with that number', exit: 'Press Back again to exit',
     cantPlay: 'Cannot play this', noResponse: 'no response, try another channel', loadFail: 'Loading failed',
     connectFail: 'Could not connect', wrongLogin: 'wrong username or password', network: 'network error, check the server address and Wi-Fi',
@@ -43,7 +43,7 @@ var WORDS = {
     select: 'اختيار', pause: 'إيقاف مؤقت', seek: '30 ث', language: 'اللغة', langName: 'العربية', account: 'الحساب',
     changeLogin: 'تغيير الحساب', reload: 'تحديث القوائم', user: 'اسم المستخدم', status: 'الحالة', expires: 'ينتهي', never: 'لا ينتهي',
     connections: 'الاتصالات', server: 'الخادم', signin: 'سجّل الدخول إلى IPTV',
-    signinNote: 'بيانات Xtream Codes من مزوّد الخدمة. تُحفظ على هذا التلفاز فقط.', pass: 'كلمة المرور', connect: 'اتصال',
+    signinNote: 'بيانات Xtream Codes من مزوّد الخدمة. تُحفظ على هذا الجهاز فقط.', pass: 'كلمة المرور', connect: 'اتصال',
     fill: 'املأ الحقول الثلاثة', noChannel: 'لا توجد قناة بهذا الرقم', exit: 'اضغط رجوع مرة أخرى للخروج',
     cantPlay: 'تعذّر التشغيل', noResponse: 'لا استجابة، جرّب قناة أخرى', loadFail: 'تعذّر التحميل',
     connectFail: 'تعذّر الاتصال', wrongLogin: 'اسم المستخدم أو كلمة المرور غير صحيحة', network: 'خطأ في الشبكة، تحقق من عنوان الخادم والواي فاي',
@@ -955,6 +955,10 @@ function inputKey(e, el) {
   }
   return true;
 }
+// Mouse (laptop window): the sign-in screen also takes clicks; a clicked field becomes the focused one.
+$('lng').addEventListener('click', function (e) { var l = e.target.getAttribute('data-l'); if (l && l !== S.lang) setLang(l); });
+$('go').addEventListener('click', submitLogin);
+['srv', 'usr', 'pwd'].forEach(function (id) { $(id).addEventListener('focus', function () { S.li = LOGIN.indexOf(id); loginRender(); }); });
 document.addEventListener('keydown', function (e) {
   var el = document.activeElement;
   if (el && el.tagName === 'INPUT') { if (inputKey(e, el)) e.preventDefault(); return; }
