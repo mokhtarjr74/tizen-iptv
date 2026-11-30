@@ -19,7 +19,7 @@ function store(k, v) {
 }
 
 var S = { acc: null, info: null, ext: 'm3u8', live: [], byId: {}, byNum: {}, favs: store('favs') || [],
-  tab: 0, t: [], zone: 'login', di: 0, li: 0, play: null, epg: {}, numBuf: '' };
+  tab: 0, t: [], zone: 'login', nav: 0, di: 0, li: 0, play: null, epg: {}, numBuf: '' };
 var T = function () { return S.t[S.tab]; };
 var cur = function () { var s = T().stack; return s[s.length - 1]; };
 
@@ -63,11 +63,19 @@ function clock(ms) {
 }
 
 // ---------- network ----------
-function get(action, params) {
-  return fetch(L.apiUrl(S.acc, action, params)).then(function (r) {
+function get(action, params, acc) {
+  var ctl = new AbortController(), t = setTimeout(function () { ctl.abort(); }, 45000);
+  return fetch(L.apiUrl(acc || S.acc, action, params), { signal: ctl.signal }).then(function (r) {
     if (!r.ok) throw new Error('server answered ' + r.status);
     return r.json();
-  });
+  }, function (e) {
+    throw new Error(e.name === 'AbortError' ? 'no answer from the server' : 'network error, check the server address and Wi-Fi');
+  }).finally(function () { clearTimeout(t); });
+}
+// A slow answer must not land after the user moved on (other tab, playing, newer request).
+function navToken() {
+  var n = ++S.nav, tab = S.tab;
+  return function () { return n === S.nav && tab === S.tab && S.zone !== 'player'; };
 }
 
 // ---------- player ----------
@@ -94,6 +102,7 @@ var P = {
           onerror: function (type) { fail(type); }
         });
         av.prepareAsync(function () {
+          if (P.url !== url) return;  // user already zapped away
           ok();
           if (startMs) try { av.seekTo(startMs); } catch (e) { /* live */ }
           av.play();
@@ -118,7 +127,10 @@ var P = {
     clearTimeout(P.timer);
     if (!P.url) return;
     P.url = null;
-    if (TV) { try { webapis.avplay.stop(); webapis.avplay.close(); } catch (e) { /* already closed */ } }
+    if (TV) {
+      try { webapis.avplay.stop(); } catch (e) { /* not playing */ }
+      try { webapis.avplay.close(); } catch (e) { /* already closed */ }
+    }
     else {
       if (P.hls) { P.hls.destroy(); P.hls = null; }
       var v = $('vid'); v.onerror = null; v.removeAttribute('src'); v.load();
@@ -241,7 +253,9 @@ function epgHtml(ch) {
 // ---------- catch-up ----------
 function openCatchup(ch) {
   msg('Loading catch-up…');
+  var still = navToken();
   get('get_simple_data_table', { stream_id: ch.stream_id }).then(function (d) {
+    if (!still()) return msg();
     var days = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
     var items = (d.epg_listings || []).filter(function (x) { return +x.has_archive === 1; }).reverse().map(function (x) {
       var st = +x.start_timestamp;
@@ -277,8 +291,10 @@ function openGroup(g) {
     case 'cat': return setList('live', g.name, S.live.filter(function (c) { return String(c.category_id) === String(g.id); }));
     case 'vod': case 'series':
       msg('Loading…');
+      var still = navToken();
       return get(g.kind === 'vod' ? 'get_vod_streams' : 'get_series', { category_id: g.id }).then(function (r) {
-        msg(); setList(g.kind, g.name, r || []);
+        msg();
+        if (still()) setList(g.kind, g.name, r || []);
       }).catch(function (e) { msg('Loading failed: ' + e.message, 4000); });
     case 'login': return showLogin('');
     case 'reload': return connect(S.acc);
@@ -299,7 +315,9 @@ function setTab(i) {
 }
 function openSeries(s) {
   msg('Loading episodes…');
+  var still = navToken();
   get('get_series_info', { series_id: s.series_id }).then(function (d) {
+    if (!still()) return msg();
     var eps = [], all = d.episodes || {};
     Object.keys(all).forEach(function (k) {
       (all[k] || []).forEach(function (e) {
@@ -395,6 +413,9 @@ function render() {
 
 // ---------- search ----------
 function focusSearch() { S.zone = 'search'; render(); $('search').focus(); }
+$('search').addEventListener('blur', function () {
+  if (S.zone === 'search') { S.zone = cur().items.length ? 'items' : 'groups'; render(); }
+});
 $('search').addEventListener('input', function () {
   var q = this.value.trim().toLowerCase(), l = cur();
   l.items = q.length < 2 ? [] : S.live.filter(function (c) { return String(c.name).toLowerCase().indexOf(q) >= 0; }).slice(0, 1000);
@@ -404,12 +425,12 @@ $('search').addEventListener('input', function () {
 
 // ---------- login ----------
 var LOGIN = ['srv', 'usr', 'pwd', 'go'];
-function showLogin(err) {
+function showLogin(err, typed) {
   P.stop();
   document.body.className = '';
   $('ui').classList.add('hidden');
   $('login').classList.remove('hidden');
-  var a = S.acc || store('acc') || {};
+  var a = typed || S.acc || store('acc') || {};
   $('srv').value = a.server || '';
   $('usr').value = a.user || '';
   $('pwd').value = a.pass || '';
@@ -435,11 +456,11 @@ function loginKey(k) {
 }
 
 function connect(acc) {
-  S.acc = acc;
   $('lerr').textContent = '';
   msg('Connecting…');
-  return get('').then(function (d) {
+  return get('', {}, acc).then(function (d) {
     if (!d || !d.user_info || String(d.user_info.auth) !== '1') throw new Error('wrong username or password');
+    S.acc = acc;
     S.info = d.user_info;
     var f = S.info.allowed_output_formats || [];
     S.ext = !TV || !f.length || f.indexOf('m3u8') >= 0 ? 'm3u8' : 'ts';
@@ -462,7 +483,7 @@ function connect(acc) {
     if (last >= 0) { cur().i = last; render(); }
   }).catch(function (e) {
     msg();
-    showLogin('Could not connect: ' + e.message);
+    showLogin('Could not connect: ' + e.message, acc);
   });
 }
 
@@ -527,15 +548,13 @@ function playerKey(k) {
 function inputKey(e, el) {
   var c = e.keyCode, next = c === 13 || c === 65376 || c === 40, prev = c === 38;
   if (!(next || prev || c === 65385 || c === 27 || c === 10009)) return false;
-  el.blur();
+  if (S.zone === 'search') S.zone = cur().items.length && !prev ? 'items' : 'groups';
   if (S.zone === 'login') {
     if (next) S.li = Math.min(3, S.li + 1);
     if (prev) S.li = Math.max(0, S.li - 1);
-    loginRender();
-  } else if (S.zone === 'search') {
-    S.zone = cur().items.length && !prev ? 'items' : 'groups';
-    render();
   }
+  el.blur();
+  if (S.zone === 'login') loginRender(); else render();
   return true;
 }
 

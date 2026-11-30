@@ -15,8 +15,8 @@ var L = (function () {
     try {
       var bin = atob(s), bytes = new Uint8Array(bin.length);
       for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-      return new TextDecoder('utf-8').decode(bytes);
-    } catch (e) { return s; }  // some providers send plain text
+      return new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+    } catch (e) { return s; }  // not base64 or not UTF-8: some providers send plain text
   }
 
   function apiUrl(acc, action, params) {

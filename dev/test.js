@@ -9,6 +9,7 @@ assert.strictEqual(L.normServer('http://h:8080/c/'), 'http://h:8080');
 
 assert.strictEqual(L.b64('2KfZhNij2K7YqNin2LE='), 'الأخبار');   // Arabic UTF-8
 assert.strictEqual(L.b64(''), '');
+assert.strictEqual(L.b64('News'), 'News');   // plain-text title that is also valid base64
 
 assert.strictEqual(L.apiUrl(acc, 'get_short_epg', { stream_id: 5, limit: 2 }),
   'http://h:8080/player_api.php?username=u&password=p&action=get_short_epg&stream_id=5&limit=2');
