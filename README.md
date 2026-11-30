@@ -23,7 +23,7 @@ The menus switch between English and Arabic in **Settings → Language**, or on 
 | Full-screen live | CH± or ▲ ▼ | next / previous channel |
 | Full-screen live | number keys | jump to that channel number (works from any tab) |
 | Full-screen live | Back | back to the list, keeps playing |
-| Movies, Series | ▲ ▼ ◀ ▶ | move in the 2-row poster grid. ▲ from the top row goes to the categories |
+| Movies, Series | ▲ ▼ ◀ ▶ | move in the poster grid (2 rows of 9, episodes 2 rows of 5). ▲ from the top row goes to the categories |
 | Movie, episode | OK / ⏯ | play or pause. ◀ ▶ (⏪ ⏩) jump 30 s |
 | Anywhere | Back | go back. Press it twice on the main screen to exit |
 
