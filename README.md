@@ -55,7 +55,8 @@ certificate profile `iptv` (in `~/SamsungCertificate/iptv`).
    It runs the tests, packages `app/` into a signed `IPTV.wgt`, installs it on the TV and starts it.
    The TV's IP defaults to `192.168.1.6`. For another: `TV=<tv-ip> bash build.sh`.
 
-Reinstalling keeps your login and favorites on the TV.
+Reinstalling keeps your login and favorites on the TV. The TV keeps its own copy of the home-bar icon, so after
+changing `app/icon.png`, raise `version` in `app/config.xml` too, or the old icon stays.
 
 ## On the laptop
 
