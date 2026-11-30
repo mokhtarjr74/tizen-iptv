@@ -126,11 +126,20 @@ function initials(name) {
 }
 var BAD = {};  // image URLs that failed once: don't re-create them on every render
 function img(url) { return url && !BAD[url] ? '<img src="' + esc(url) + '" onerror="BAD[this.getAttribute(\'src\')]=1;this.remove()">' : ''; }
+// Full-screen art: only wide backdrops, shown once fully downloaded (a half-loaded 1280px JPEG paints in strips).
 function setBg(url) {
+  if (url && BAD[url]) url = null;
   if (url === S.bgUrl) return;
   S.bgUrl = url;
-  $('bg').style.backgroundImage = url ? 'url("' + String(url).replace(/["\\\n\r]/g, encodeURIComponent) + '")' : '';
+  $('bg').style.backgroundImage = '';
+  if (!url) return;
+  var im = new Image();
+  im.onload = function () { if (S.bgUrl === url) $('bg').style.backgroundImage = 'url("' + String(url).replace(/["\\\n\r]/g, encodeURIComponent) + '")'; };
+  im.onerror = function () { BAD[url] = 1; if (S.bgUrl === url) { S.bgUrl = null; if (!S.full) render(); } };
+  im.src = url;
 }
+// Titles without a wide backdrop show their poster at its own size instead of stretched across the screen.
+function keyart(url) { return url ? '<div class="keyart">' + img(url) + '</div>' : ''; }
 
 // ---------- network ----------
 function get(action, params, acc) {
@@ -487,7 +496,7 @@ function scheduleInfo() {
       var i = d && d.info ? d.info : {};
       S.vinfo[it.stream_id] = { plot: i.plot || i.description || '', genre: i.genre || '', rating: i.rating || it.rating,
         year: String(i.releasedate || i.release_date || i.year || '').slice(0, 4), runtime: L.runtime(i),
-        backdrop: L.firstUrl(i.backdrop_path) || i.cover_big || i.movie_image || '' };
+        backdrop: L.firstUrl(i.backdrop_path), cover: i.cover_big || '' };
       if (V() === v && v.items[v.i] === it && !S.full) render();
     }).catch(function () { S.vinfo[it.stream_id] = { rating: it.rating }; });
   }, 350);
@@ -643,7 +652,8 @@ function renderVod() {
   var v = V(), h = '', zi = S.zone === 'items', zc = S.zone === 'cats';
   if (v.eps) {
     var e = v.eps, s = e.series, list = e.by[e.seasons[e.si]], ep = list[e.i];
-    setBg(s.backdrop || s.icon || null);
+    setBg(s.backdrop || null);
+    if (!S.bgUrl) h += keyart(s.icon);
     h += hero(s.name, metaHtml(s.year, s.rating, s.genre, '') + '<span>' + t('season') + ' ' + esc(e.seasons[e.si]) + ' · ' + t('ep') + ep.n + '</span>',
       ep.name || s.plot);
     h += '<div class="cats">' + rows(e.seasons, e.si, zc, function (sn, f, cur) {
@@ -654,11 +664,13 @@ function renderVod() {
   var it = v.items[v.i];
   if (it) {
     if (v.kind === 'vod') {
-      var inf = S.vinfo[it.stream_id] || {};
-      setBg(inf.backdrop || it.icon || null);
+      var known = S.vinfo[it.stream_id], inf = known || {};
+      setBg(inf.backdrop || null);               // until the details arrive: plain background, never a stretched poster
+      if (known && !S.bgUrl) h += keyart(inf.cover || it.icon);
       h += hero(it.name, metaHtml(inf.year, inf.rating || it.rating, inf.genre, inf.runtime), inf.plot);
     } else {
-      setBg(it.backdrop || it.icon || null);
+      setBg(it.backdrop || null);
+      if (!S.bgUrl) h += keyart(it.icon);
       h += hero(it.name, metaHtml(it.year, it.rating, it.genre, ''), it.plot);
     }
   } else setBg(null);

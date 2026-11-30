@@ -41,7 +41,7 @@ def vod(host):
 
 def series(host):
     return [{'series_id': 700 + i, 'name': 'Series %d' % i, 'cover': icon(host, 'poster', 700 + i),
-             'backdrop_path': [icon(host, 'backdrop', 700 + i)], 'plot': 'Three generations share one building in series %d.' % i,
+             'backdrop_path': [icon(host, 'backdrop', 700 + i)] if i % 3 else [],  # some series without a backdrop, like the real provider 'plot': 'Three generations share one building in series %d.' % i,
              'genre': 'Drama', 'releaseDate': '20%02d-03-01' % (10 + i), 'rating': '7.%d' % i, 'category_id': SER_CATS[i % 2][0]}
             for i in range(1, 21)]
 
