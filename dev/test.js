@@ -27,4 +27,24 @@ assert.strictEqual(L.windowStart(50, 100, 10), 45);
 assert.strictEqual(L.windowStart(99, 100, 10), 90);
 assert.strictEqual(L.windowStart(3, 5, 10), 0);
 
+// search normalisation: Arabic letter variants and diacritics, case, spaces
+assert.strictEqual(L.norm('الأخبار'), 'الاخبار');
+assert.strictEqual(L.norm('قناة'), L.norm('قناه'));
+assert.strictEqual(L.norm('مُسَلْسَل'), 'مسلسل');
+assert.strictEqual(L.norm(' Cairo  SPORTS '), 'cairo sports');
+
+assert.strictEqual(L.progress(100, 200, 150), 50);
+assert.strictEqual(L.progress(100, 200, 50), 0);
+assert.strictEqual(L.progress(100, 200, 999), 100);
+assert.strictEqual(L.progress(0, 0, 5), 0);
+
+assert.strictEqual(L.runtime({ duration_secs: 7680 }), '2h 8m');
+assert.strictEqual(L.runtime({ duration: '01:58:00' }), '1h 58m');
+assert.strictEqual(L.runtime({ duration: '00:45:00' }), '45m');
+assert.strictEqual(L.runtime({}), '');
+
+assert.strictEqual(L.firstUrl(['a', 'b']), 'a');
+assert.strictEqual(L.firstUrl('x'), 'x');
+assert.strictEqual(L.firstUrl(null), '');
+
 console.log('ok');

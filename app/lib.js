@@ -44,7 +44,34 @@ var L = (function () {
     return Math.max(0, Math.min(focus - Math.floor(rows / 2), count - rows));
   }
 
+  // Search key: lower case, single spaces, Arabic diacritics/tatweel dropped, alef/taa marbuta/yaa variants folded.
+  function norm(s) {
+    return String(s || '').toLowerCase()
+      .replace(/[ً-ٰٟـ]/g, '')
+      .replace(/[آأإ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي')
+      .replace(/\s+/g, ' ').trim();
+  }
+
+  // Percent of [start, stop] elapsed at now (seconds), clamped to 0..100.
+  function progress(start, stop, now) {
+    if (!(stop > start)) return 0;
+    return Math.max(0, Math.min(100, Math.round((now - start) * 100 / (stop - start))));
+  }
+
+  // Xtream vod info → "2h 8m" / "45m" / ""
+  function runtime(info) {
+    var s = +info.duration_secs;
+    if (!s && info.duration) { var p = String(info.duration).split(':'); s = (+p[0]) * 3600 + (+p[1] || 0) * 60; }
+    if (!s) return '';
+    var h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60);
+    return (h ? h + 'h ' : '') + m + 'm';
+  }
+
+  // Providers send backdrop_path as an array or a string.
+  function firstUrl(x) { return Array.isArray(x) ? String(x[0] || '') : String(x || ''); }
+
   return { normServer: normServer, b64: b64, apiUrl: apiUrl, liveUrl: liveUrl, vodUrl: vodUrl,
-    episodeUrl: episodeUrl, timeshiftUrl: timeshiftUrl, windowStart: windowStart };
+    episodeUrl: episodeUrl, timeshiftUrl: timeshiftUrl, windowStart: windowStart,
+    norm: norm, progress: progress, runtime: runtime, firstUrl: firstUrl };
 })();
 if (typeof module !== 'undefined') module.exports = L;
