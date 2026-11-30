@@ -309,6 +309,10 @@ function digit(n) {
 // ---------- EPG ----------
 function loadEpg(ch) {
   var c = S.epg[ch.stream_id];
+  if (!ch.epg_channel_id) {  // provider has no guide for this channel: don't ask
+    if (!c) S.epg[ch.stream_id] = { t: Date.now(), rows: [] };
+    return Promise.resolve([]);
+  }
   if (c && (c.loading || Date.now() - c.t < 300000)) return c.loading || Promise.resolve(c.rows);
   var pr = get('get_short_epg', { stream_id: ch.stream_id, limit: 2 }).then(function (d) {
     return (d.epg_listings || []).map(function (x) {

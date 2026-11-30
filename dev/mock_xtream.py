@@ -28,7 +28,7 @@ def live(host):
         if i % 7 == 0: return ''                                  # no logo
         if i % 11 == 0: return 'http://%s/img/missing.png' % host  # broken logo
         return icon(host, 'logo', i)
-    return [{'num': i, 'name': ('قناة %d' % i) if i % 5 == 0 else 'Channel %d' % i, 'stream_id': i, 'stream_icon': logo(i),
+    return [{'num': i, 'name': ('قناة %d' % i) if i % 5 == 0 else 'Channel %d' % i, 'stream_id': i, 'stream_icon': logo(i), 'epg_channel_id': '' if i % 13 == 0 else 'ch%d' % i,
              'category_id': LIVE_CATS[i % 4][0], 'tv_archive': 1 if i % 3 == 0 else 0, 'tv_archive_duration': '3'}
             for i in range(1, 3001)]
 
