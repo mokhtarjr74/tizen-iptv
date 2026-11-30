@@ -1,0 +1,8 @@
+.superpowers/
+*.wgt
+.buildResult/
+.sign/
+.project
+.tproject
+node_modules/
+__pycache__/
