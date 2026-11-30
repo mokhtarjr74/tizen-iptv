@@ -186,5 +186,10 @@ body.full #ui, body.full #bg, body.full #scrim { display: none; }
 #lng { display: flex; justify-content: flex-end; margin-bottom: 24px; }
 #lng span { height: 52px; line-height: 52px; padding: 0 20px; border-radius: 10px; color: var(--text-2); font-size: 24px; margin-inline-start: 8px; }
 #lng span, #login #go { cursor: pointer; user-select: none; }
+html.web #ui { user-select: none; }   /* laptop window: mouse */
+html.web .tab, html.web #sbox, html.web #ui [data-i], html.web #ui [data-k] { cursor: pointer; }
+html.web .tab:not(.cur):not(.on):hover, html.web .ch:not(.focus):hover, html.web .row:not(.focus):not(.on):hover,
+html.web .chip:not(.focus):not(.on):hover { background: rgba(237,237,237,.08); }
+html.web .poster:not(.focus):hover { outline: 2px solid var(--muted); outline-offset: 4px; }
 #lng span.on { color: var(--text); background: var(--raised); }
 #lng.focus span.on { background: var(--focus-bg); color: var(--focus-ink); }

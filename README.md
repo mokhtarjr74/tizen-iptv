@@ -68,6 +68,9 @@ sudo bash desktop/apparmor.sh    # Ubuntu 23.10+ only: lets Electron use its san
 
 Then open **IPTV** from the app menu and sign in. The login stays only in this laptop's app data
 (`~/.config/IPTV`). The keyboard is the remote (see below), F11 is full screen, and Back twice closes the window.
+With the mouse, a click selects and a second click opens or plays. Tabs, groups and categories open on the first
+click. Right-click is Back, the wheel scrolls the list or grid under the pointer, and the key hints at the bottom
+can be clicked.
 If your subscription allows one connection at a time, the TV and the laptop can't play at once.
 To use another Electron version, change it in `desktop/package.json` and run `install.sh` again.
 

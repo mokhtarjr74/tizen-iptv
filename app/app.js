@@ -568,6 +568,7 @@ $('search').addEventListener('input', function () {
   clearTimeout(searchTimer);
   searchTimer = setTimeout(function () { onSearch(val); }, 200);
 });
+$('search').addEventListener('focus', function () { if (S.zone !== 'search') { S.zone = 'search'; render(); } });  // clicked
 $('search').addEventListener('blur', function () { if (S.zone === 'search') { S.zone = contentZone(); render(); } });
 function contentZone() {
   if (S.tab === 0) return S.lv.list.length ? 'items' : 'groups';
@@ -577,9 +578,10 @@ function contentZone() {
 function focusSearch() { S.zone = 'search'; render(); $('search').focus(); }
 
 // ---------- render ----------
+var tagI = function (html, i) { return html.replace(/^<(\w+)/, '<$1 data-i="' + i + '"'); };  // index for mouse clicks
 function rows(list, focus, active, fn, max) {
   var start = L.windowStart(focus, list.length, max), h = '';
-  for (var i = start; i < Math.min(list.length, start + max); i++) h += fn(list[i], i === focus && active, i === focus);
+  for (var i = start; i < Math.min(list.length, start + max); i++) h += tagI(fn(list[i], i === focus && active, i === focus), i);
   return h;
 }
 function chRow(c, focus) {
@@ -600,7 +602,7 @@ function liveCard() {
   var h = '<div class="card"><div class="live' + (on ? '' : ' off') + '"><i></i>' + t('onair') + '</div><h3><span class="n">' + esc(c.num || '') +
     '</span><span dir="auto">' + esc(c.name) + '</span></h3>' + epgBlock(c);
   if (S.zone === 'opts') {
-    h += '<div class="opts">' + liveOpts(c).map(function (b, i) { return '<div class="btn' + (i === S.oi ? ' focus' : '') + '">' + b.label + '</div>'; }).join('') + '</div>';
+    h += '<div class="opts">' + liveOpts(c).map(function (b, i) { return '<div data-i="' + i + '" class="btn' + (i === S.oi ? ' focus' : '') + '">' + b.label + '</div>'; }).join('') + '</div>';
   }
   return h + '</div>';
 }
@@ -641,7 +643,7 @@ function hero(title, meta, plot) {
 // GRID_ROWS rows of `cols`, scrolled so the focused row stays visible.
 function grid(list, focus, active, fn, cols, cls) {
   var r0 = L.windowStart(Math.floor(focus / cols), Math.ceil(list.length / cols), GRID_ROWS), h = '<div class="grid' + (cls ? ' ' + cls : '') + '">';
-  for (var i = r0 * cols; i < Math.min(list.length, (r0 + GRID_ROWS) * cols); i++) h += fn(list[i], i === focus && active, i === focus);
+  for (var i = r0 * cols; i < Math.min(list.length, (r0 + GRID_ROWS) * cols); i++) h += tagI(fn(list[i], i === focus && active, i === focus), i);
   return h + '</div>';
 }
 function metaHtml(year, rating, genre, runtime) {
@@ -695,19 +697,19 @@ function renderSettings() {
     '<p>' + t('connections') + ': ' + esc(u.max_connections) + '</p><p>' + t('server') + ': <span dir="ltr">' + esc(S.acc && S.acc.server) + '</span></p></div>';
 }
 function hintsHtml() {
-  var key = function (k, label) { return '<span><span class="key">' + k + '</span>' + label + '</span>'; };
+  var key = function (k, label, name) { return '<span data-k="' + name + '"><span class="key">' + k + '</span>' + label + '</span>'; };
   var fwd = S.lang === 'ar' ? '◀' : '▶';
-  if (S.tab === 0) return S.lv.mode === 'catchup' ? key('OK', t('play')) + key('↩', t('back'))
-    : key('OK', t('full')) + key(fwd, t('options')) + key('CH', t('page'));
-  if (S.tab === 3) return key('OK', t('select'));
+  if (S.tab === 0) return S.lv.mode === 'catchup' ? key('OK', t('play'), 'OK') + key('↩', t('back'), 'BACK')
+    : key('OK', t('full'), 'OK') + key(fwd, t('options'), S.lang === 'ar' ? 'LEFT' : 'RIGHT') + key('CH', t('page'), 'CHDN');
+  if (S.tab === 3) return key('OK', t('select'), 'OK');
   var v = V();
-  if (v.eps) return key('OK', t('play')) + key('↩', t('back'));
-  return key('OK', v.kind === 'vod' ? t('play') : t('episodes')) + key('▲', t('categories'));
+  if (v.eps) return key('OK', t('play'), 'OK') + key('↩', t('back'), 'BACK');
+  return key('OK', v.kind === 'vod' ? t('play') : t('episodes'), 'OK') + key('▲', t('categories'), 'UP');
 }
 function render() {
   if (S.zone === 'login' || !S.live) return;
   $('tabs').innerHTML = TABS.map(function (k, i) {
-    return '<span class="tab' + (i === S.tab ? ' on' : '') + (S.zone === 'tabs' && S.ti === i ? ' cur' : '') + '">' + t(k) + '</span>';
+    return '<span data-i="' + i + '" class="tab' + (i === S.tab ? ' on' : '') + (S.zone === 'tabs' && S.ti === i ? ' cur' : '') + '">' + t(k) + '</span>';
   }).join('');
   var sb = $('sbox');
   sb.style.visibility = S.tab === 3 ? 'hidden' : '';
@@ -959,6 +961,61 @@ function inputKey(e, el) {
 $('lng').addEventListener('click', function (e) { var l = e.target.getAttribute('data-l'); if (l && l !== S.lang) setLang(l); });
 $('go').addEventListener('click', submitLogin);
 ['srv', 'usr', 'pwd'].forEach(function (id) { $(id).addEventListener('focus', function () { S.li = LOGIN.indexOf(id); loginRender(); }); });
+// Mouse (laptop window): a click focuses what it hits, and a click on the focused item, a tab, a group or a
+// category acts as OK. Right-click or the mouse's back button is Back. The wheel moves through the list under the pointer.
+var clamp = function (x, lo, hi) { return Math.max(lo, Math.min(hi, x)); };
+function mouseBack() { if (S.zone === 'login') return loginKey('BACK'); if (S.full) return playerKey('BACK'); uiKey('BACK'); }
+document.addEventListener('contextmenu', function (e) { e.preventDefault(); if (e.target.tagName !== 'INPUT') mouseBack(); });
+document.addEventListener('mouseup', function (e) { if (e.button === 3) mouseBack(); });
+document.addEventListener('click', function (e) {
+  if (S.zone === 'login' || !S.live.length) return;
+  if (S.full) return playerKey('OK');
+  var el = e.target, k = el.closest('[data-k]'), tab = el.closest('.tab'), hit = el.closest('#screen [data-i]');
+  if (k) return uiKey(k.getAttribute('data-k'));
+  if (tab) { S.ti = +tab.getAttribute('data-i'); return enterTab(S.ti); }
+  if (el.closest('#sbox')) return S.tab === 3 || S.zone === 'search' ? null : focusSearch();
+  if (!hit) return;
+  var i = +hit.getAttribute('data-i'), box = hit.parentNode.classList;
+  if (S.tab === 0) {
+    var l = S.lv;
+    if (box.contains('groups')) { S.zone = 'groups'; l.gi = i; return liveKey('OK'); }
+    if (box.contains('opts')) { S.oi = i; return liveKey('OK'); }
+    if ((S.zone === 'items' || S.zone === 'opts') && l.i === i) { S.zone = 'items'; return liveKey('OK'); }
+    S.zone = 'items'; l.i = i; schedulePreview(); return render();
+  }
+  if (S.tab === 3) { S.zone = 'set'; S.si = i; return setKey('OK'); }
+  var v = V(), ep = v.eps;
+  if (box.contains('cats')) {
+    S.zone = 'cats';
+    if (ep) { if (ep.si !== i) { ep.si = i; ep.i = 0; } return render(); }
+    return v.ci === i ? render() : openCat(v, i);
+  }
+  if (S.zone === 'items' && (ep ? ep.i : v.i) === i) return vodKey('OK');
+  S.zone = 'items';
+  if (ep) ep.i = i; else { v.i = i; scheduleInfo(); }
+  render();
+});
+var wheelAcc = 0, wheelAt = 0;
+document.addEventListener('wheel', function (e) {
+  if (S.zone === 'login' || !S.live.length || S.full) return;
+  wheelAcc += e.deltaY;
+  if (Math.abs(wheelAcc) < 40 || Date.now() - wheelAt < 60) return;  // one step per notch; trackpads don't race
+  var d = wheelAcc > 0 ? 1 : -1, box = e.target.closest('.channels, .groups, .grid');
+  wheelAcc = 0; wheelAt = Date.now();
+  if (!box || S.tab === 3) return;
+  if (S.tab === 0) {
+    var l = S.lv;
+    if (box.classList.contains('groups')) { S.zone = 'groups'; l.gi = clamp(l.gi + d, 0, l.groups.length - 1); }
+    else if (l.list.length) { S.zone = 'items'; l.i = clamp(l.i + d, 0, l.list.length - 1); schedulePreview(); }
+    return render();
+  }
+  var v = V(), ep = v.eps, list = ep ? ep.by[ep.seasons[ep.si]] : v.items, cols = ep ? EPCOLS : COLS, cur = ep ? ep.i : v.i;
+  var idx = Math.min(list.length - 1, cur + d * cols);
+  if (idx < 0 || Math.floor(idx / cols) === Math.floor(cur / cols)) return;  // already on the first / last row
+  S.zone = 'items';
+  if (ep) ep.i = idx; else { v.i = idx; scheduleInfo(); }
+  render();
+}, { passive: true });
 document.addEventListener('keydown', function (e) {
   var el = document.activeElement;
   if (el && el.tagName === 'INPUT') { if (inputKey(e, el)) e.preventDefault(); return; }
