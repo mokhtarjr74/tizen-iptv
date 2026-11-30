@@ -57,6 +57,20 @@ certificate profile `iptv` (in `~/SamsungCertificate/iptv`).
 
 Reinstalling keeps your login and favorites on the TV.
 
+## On the laptop
+
+The same app also runs in its own window on Ubuntu, through Electron. Once:
+
+```bash
+bash desktop/install.sh          # Electron in ~/.local/share/iptv-desktop, and IPTV in the app menu
+sudo bash desktop/apparmor.sh    # Ubuntu 23.10+ only: lets Electron use its sandbox, like Ubuntu's rule for Chrome
+```
+
+Then open **IPTV** from the app menu and sign in. The login stays only in this laptop's app data
+(`~/.config/IPTV`). The keyboard is the remote (see below), F11 is full screen, and Back twice closes the window.
+If your subscription allows one connection at a time, the TV and the laptop can't play at once.
+To use another Electron version, change it in `desktop/package.json` and run `install.sh` again.
+
 ## Certificate: re-sign over time
 
 The app is installed as a developer app, signed with your Samsung certificate. It only installs on
@@ -88,11 +102,12 @@ python3 dev/mock_xtream.py     # fake provider + the app at http://localhost:809
 node dev/test.js               # helper tests
 ```
 
-In the browser the keyboard is the remote: arrows, Enter, Esc/Backspace = Back, PgUp/PgDn = CH±,
+In the browser and the laptop window the keyboard is the remote: arrows, Enter, Esc/Backspace = Back, PgUp/PgDn = CH±,
 Space = play/pause, digits. The browser uses hls.js. The TV uses Samsung's AVPlay.
 To test on the TV against the fake provider, log in with server `<laptop-ip>:8090`, then clear it via
 Settings → Change login.
 
 Files: `app/` is everything that goes on the TV (`lib.js` URL helpers, `app.js` UI/keys/player).
-`dev/` holds tests and the fake provider. `docs/` holds the design and plan.
+`desktop/` is the laptop window. `dev/` holds tests and the fake provider. `docs/` holds the design, the plan,
+the screenshots and `icon.svg`, the source of both app icons.
 Code: MIT License, see `LICENSE`. Fonts: IBM Plex, under the SIL Open Font License 1.1.

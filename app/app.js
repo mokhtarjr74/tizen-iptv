@@ -807,7 +807,7 @@ function connect(acc) {
 // ---------- keys per screen ----------
 var backAt = 0;
 function exitApp() {
-  if (Date.now() - backAt < 2000) { if (TV) tizen.application.getCurrentApplication().exit(); return; }
+  if (Date.now() - backAt < 2000) { if (TV) tizen.application.getCurrentApplication().exit(); else window.close(); return; }
   backAt = Date.now();
   msg(t('exit'), 2000);
 }
