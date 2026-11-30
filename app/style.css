@@ -203,3 +203,26 @@ html.web .poster:not(.focus):hover { box-shadow: 0 0 0 4px var(--page), 0 0 0 6p
 #tracks .h { margin: 12px 20px 4px; font-size: 22px; color: var(--muted); }
 #tracks .h:first-child { margin-top: 0; }
 html.web body.full.idle, html.web body.full.idle * { cursor: none; }
+
+/* player controls */
+#osd .sk { display: flex; align-items: center; margin: 8px 0 4px; }
+#osd .tm { font: 400 24px/1 var(--mono); color: var(--text-2); width: 140px; flex: none; }
+#osd .tm.r { text-align: right; }
+#osd .trk { position: relative; flex: 1; height: 8px; border-radius: 4px; background: rgba(237,237,237,.2); margin: 0 24px; }
+#osd .trk i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 4px; background: var(--text); }
+#osd .trk b { position: absolute; top: 50%; width: 24px; height: 24px; margin: -12px 0 0 -12px; border-radius: 50%; background: #fff;
+  box-shadow: 0 0 0 4px rgba(20,20,21,.6); }
+#osd .trk.focus b { width: 32px; height: 32px; margin: -16px 0 0 -16px; box-shadow: 0 0 0 4px rgba(20,20,21,.8), 0 0 0 8px var(--focus-bg); }
+#osd .ctl { display: flex; align-items: center; margin-top: 24px; }
+#osd .cb { width: 72px; height: 64px; border-radius: 14px; background: rgba(237,237,237,.1); color: var(--text); margin-right: 12px; flex: none;
+  display: flex; align-items: center; justify-content: center; }
+#osd .cb svg { width: 30px; height: 30px; fill: currentColor; }
+#osd .cb.big { width: 88px; height: 72px; }
+#osd .cb.big svg { width: 36px; height: 36px; }
+#osd .cb small { font: 500 15px/1 var(--mono); margin: 0 4px; }
+#osd .sp { flex: 1; }
+#osd .ctx { height: 64px; padding: 0 24px; border-radius: 14px; background: rgba(237,237,237,.1); margin-left: 12px; flex: none;
+  display: flex; align-items: center; font-size: 24px; font-weight: 500; }
+#osd .cb.focus, #osd .ctx.focus { background: var(--focus-bg); color: var(--focus-ink); }
+html.web #osd [data-a], html.web #osd .trk { cursor: pointer; }
+html.web #osd .cb:not(.focus):hover, html.web #osd .ctx:not(.focus):hover { background: rgba(237,237,237,.18); }

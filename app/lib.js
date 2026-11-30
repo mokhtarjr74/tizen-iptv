@@ -106,7 +106,17 @@ var L = (function () {
     return ns && by[ns] && by[ns].length ? { season: ns, ep: by[ns][0] } : null;
   }
 
-  return { langName: langName, trackLang: trackLang, nextEpisode: nextEpisode, mru: mru, resumeAt: resumeAt, normServer: normServer, b64: b64, apiUrl: apiUrl, liveUrl: liveUrl, vodUrl: vodUrl,
+  // The episode before `id` in `season`, else the last of the previous season.
+  function prevEpisode(by, seasons, season, id) {
+    var list = by[season] || [], i, si = seasons.indexOf(String(season));
+    for (i = 0; i < list.length; i++) if (String(list[i].id) === String(id)) break;
+    if (si < 0 || i >= list.length) return null;
+    if (i > 0) return { season: String(season), ep: list[i - 1] };
+    var ps = seasons[si - 1], pl = ps && by[ps];
+    return pl && pl.length ? { season: ps, ep: pl[pl.length - 1] } : null;
+  }
+
+  return { langName: langName, trackLang: trackLang, nextEpisode: nextEpisode, prevEpisode: prevEpisode, mru: mru, resumeAt: resumeAt, normServer: normServer, b64: b64, apiUrl: apiUrl, liveUrl: liveUrl, vodUrl: vodUrl,
     episodeUrl: episodeUrl, timeshiftUrl: timeshiftUrl, windowStart: windowStart,
     norm: norm, progress: progress, runtime: runtime, firstUrl: firstUrl };
 })();

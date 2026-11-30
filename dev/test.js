@@ -80,4 +80,9 @@ assert.deepStrictEqual(L.nextEpisode(by, ['1', '2'], '1', 'b'), { season: '2', e
 assert.strictEqual(L.nextEpisode(by, ['1', '2'], '2', 'c'), null);
 assert.strictEqual(L.nextEpisode(by, ['1', '2'], '9', 'a'), null);
 
+// previous episode: same season, then the last of the previous season, then none
+assert.deepStrictEqual(L.prevEpisode(by, ['1', '2'], '1', 'b'), { season: '1', ep: { id: 'a' } });
+assert.deepStrictEqual(L.prevEpisode(by, ['1', '2'], '2', 'c'), { season: '1', ep: { id: 'b' } });
+assert.strictEqual(L.prevEpisode(by, ['1', '2'], '1', 'a'), null);
+
 console.log('ok');

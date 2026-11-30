@@ -31,14 +31,14 @@ The menus switch between English and Arabic in **Settings → Language**, or on 
 | Live list | OK | full screen on the same stream |
 | Live list | ▶ | Favorite, Catch-up (when the channel has it) |
 | Live list, groups | CH+ / CH− | page up / down |
-| Full-screen live | CH± or ▲ ▼ | next / previous channel |
-| Full-screen live | OK or Info | show the channel and guide again. If the channel failed, OK tries it again |
+| Full-screen live | CH± or ▲ | change channel |
+| Full-screen live | OK or ▼ | controls: previous channel, stop, next channel, favorite. ◀ ▶ choose, OK presses, Back hides them. If the channel failed, OK tries it again |
 | Anywhere | number keys | type a channel number: it opens after 1.5 s, or at once with OK. Back cancels |
 | Anywhere | 0 alone | back to the channel you watched before |
 | Full-screen live | Back | back to the list, keeps playing |
 | Movies, Series | ▲ ▼ ◀ ▶ | move in the poster grid (2 rows of 9, episodes 2 rows of 5). ▲ from the top row goes to the categories |
-| Movie, episode | OK / ⏯ | play or pause. ◀ ▶ (⏪ ⏩) jump 30 s |
-| Movie, episode | ▲ ▼ | audio and subtitles, when the film has more than one audio track or any subtitles |
+| Movie, episode | ⏯, ◀ ▶ or ⏪ ⏩ | play or pause, jump 30 s |
+| Movie, episode | OK or ▼ | controls: seek bar, −30 s, play/pause, +30 s, stop, previous/next episode, audio and subtitles. ◀ ▶ choose, OK presses, ▲ goes to the seek bar, Back hides them |
 | Top bar | Back | press it twice to exit |
 
 **Recently watched** comes first in Live, Movies and Series, and each tab opens on it once it has something in it. It keeps the last 20 of each. Movies and episodes resume where you stopped, shown by a bar on the poster. Anything watched past 95 % starts over next time. A live channel only counts once you watch it full screen, so passing previews don't fill the list. All of this is saved only on the TV.
@@ -80,7 +80,8 @@ Then open **IPTV** from the app menu and sign in. The login stays only in this l
 (`~/.config/IPTV`). The keyboard is the remote (see below), F11 is full screen, and Back twice closes the window.
 With the mouse, a click selects and a second click opens or plays. Tabs, groups and categories open on the first
 click. Right-click is Back, the wheel scrolls the list or grid under the pointer, and the key hints at the bottom
-can be clicked.
+can be clicked. In full screen, moving the mouse shows the player controls: click a button or a point on the seek bar,
+or click the picture to pause.
 If your subscription allows one connection at a time, the TV and the laptop can't play at once.
 To use another Electron version, change it in `desktop/package.json` and run `install.sh` again.
 

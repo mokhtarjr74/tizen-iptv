@@ -246,6 +246,9 @@ var P = {
     } catch (e) { msg(t('cantSeek'), 2000); }
   },
   paused: function () { try { return TV ? webapis.avplay.getState() === 'PAUSED' : $('vid').paused; } catch (e) { return false; } },
+  seekTo: function (ms) {
+    try { if (TV) webapis.avplay.seekTo(Math.max(0, Math.floor(ms))); else $('vid').currentTime = Math.max(0, ms) / 1000; } catch (e) { msg(t('cantSeek'), 2000); }
+  },
   pos: function () { try { return TV ? webapis.avplay.getCurrentTime() : $('vid').currentTime * 1000; } catch (e) { return 0; } },
   dur: function () { try { return TV ? webapis.avplay.getDuration() : ($('vid').duration || 0) * 1000; } catch (e) { return 0; } }
 };
@@ -297,7 +300,7 @@ function goFull() {
 function leaveFull() {
   S.full = false;
   document.body.classList.remove('full');
-  $('osd').classList.add('hidden');
+  hideBar();
   msg();
   var l = S.lv, p = S.playing;
   if (p && p.kind === 'live') { var i = l.list.indexOf(p.ch); if (i >= 0 && l.mode === 'ch') l.i = i; }
@@ -343,37 +346,84 @@ function stopVod(ended) {
   schedulePreview();
 }
 
-var osdTimer;
-function osd() {
-  var p = S.playing, o = $('osd'), h;
-  if (!p) return;
+// ---------- player controls (the bar at the bottom in full screen) ----------
+// Movies/episodes: seek bar, [prev ep] -30 s, play/pause, +30 s, [next ep], stop, [audio and subtitles].
+// Live: previous channel, stop, next channel, favorite. Hidden: OK or Down shows it. Shown: it has the remote.
+var ICO = { prev: 'M6 5h2v14H6zM9.5 12L19 5v14z', next: 'M16 5h2v14h-2zM5 5v14l9.5-7z', rw: 'M11 6v12L3 12zM20 6v12l-8-6z',
+  ff: 'M4 6v12l8-6zM13 6v12l8-6z', play: 'M8 5v14l11-7z', pause: 'M7 5h4v14H7zM13 5h4v14h-4z', stop: 'M6 6h12v12H6z' };
+var osdTimer, osdTick;
+function controls(p) {
+  if (p.kind === 'live') return ['prev', 'stop', 'next', 'fav'];
+  var r = p.rec, e = r && r.type === 'ep' && r.eps, c = [];
+  if (e && L.prevEpisode(e.by, e.seasons, r.season, r.ep.id)) c.push('prev');
+  c.push('rw', 'pp', 'ff');
+  if (e && L.nextEpisode(e.by, e.seasons, r.season, r.ep.id)) c.push('next');
+  c.push('stop');
+  if (p.tracks) c.push('tracks');
+  return c;
+}
+function barHtml(p) {
+  var b = S.bar || {}, seekF = b.row === 'seek' && !b.auto, icons = '', texts = '', h;
+  controls(p).forEach(function (a) {
+    var on = a === b.a && !seekF && !b.auto;  // an informing bar shows no focus
+    if (a === 'tracks' || a === 'fav') {
+      texts += '<div class="ctx' + (on ? ' focus' : '') + '" data-a="' + a + '">' + (a === 'tracks' ? t('tracks') : isFav(p.ch) ? t('delFav') : t('addFav')) + '</div>';
+    } else {
+      icons += '<div class="cb' + (a === 'pp' ? ' big' : '') + (on ? ' focus' : '') + '" data-a="' + a + '">' + (a === 'ff' ? '<small>30</small>' : '') +
+        '<svg viewBox="0 0 24 24"><path d="' + ICO[a === 'pp' ? (P.paused() ? 'play' : 'pause') : a] + '"/></svg>' + (a === 'rw' ? '<small>30</small>' : '') + '</div>';
+    }
+  });
   if (p.kind === 'live') {
     var c = p.ch;
     h = '<div class="live"><i></i>' + t('onair') + '</div><h3><span class="n">' + esc(c.num || '') + '</span><span dir="auto">' + esc(c.name) + '</span></h3>' + epgBlock(c);
-    loadEpg(c).then(function () { if (S.playing === p && !o.classList.contains('hidden')) o.innerHTML = '<div class="live"><i></i>' + t('onair') + '</div><h3><span class="n">' + esc(c.num || '') + '</span><span dir="auto">' + esc(c.name) + '</span></h3>' + epgBlock(c); });
   } else {
-    p.tracks = trackList().length > 1;
-    h = vodOsd(p);
+    var pos = P.pos(), dur = P.dur(), pct = (dur ? Math.min(100, pos * 100 / dur) : 0).toFixed(2);
+    h = '<h3 dir="auto">' + esc(p.title) + '</h3><div class="sk" dir="ltr"><span class="tm">' + clock(pos) + '</span><div class="trk' + (seekF ? ' focus' : '') +
+      '"><i style="width:' + pct + '%"></i><b style="left:' + pct + '%"></b></div><span class="tm r">' + clock(dur) + '</span></div>';
   }
-  morph(o, h);
+  return h + '<div class="ctl" dir="ltr">' + icons + '<span class="sp"></span>' + texts + '</div>';
+}
+function barShown() { return !$('osd').classList.contains('hidden'); }
+// auto: shown on its own (new channel or film). It only informs: keys act as if it were hidden, so Back still
+// leaves at once. Opened with OK, Down or the mouse, it takes the remote.
+function showBar(row, auto) {
+  var p = S.playing, o = $('osd');
+  if (!p) return;
+  if (p.kind === 'vod') p.tracks = trackList().length > 1;
+  var list = controls(p);
+  if (!S.bar || !barShown() || (S.bar.auto && !auto)) S.bar = { a: p.kind === 'live' ? 'next' : 'pp', row: row || 'btns', auto: !!auto };
+  if (list.indexOf(S.bar.a) < 0) S.bar.a = p.kind === 'live' ? 'next' : 'pp';
+  morph(o, barHtml(p));
   o.classList.remove('hidden');
   clearInterval(osdTick);
-  if (p.kind === 'vod') osdTick = setInterval(function () { if (S.playing === p) morph(o, vodOsd(p)); else clearInterval(osdTick); }, 1000);
-  hideOsdLater();
+  osdTick = setInterval(function () { if (S.playing === p && barShown()) morph(o, barHtml(p)); else clearInterval(osdTick); }, 1000);
+  if (p.kind === 'live') loadEpg(p.ch).then(function () { if (S.playing === p && barShown()) morph(o, barHtml(p)); });
+  hideBarLater();
 }
-var osdTick;
-function hideOsdLater() {
+function osd() { showBar(null, true); }
+function hideBar() { clearTimeout(osdTimer); clearInterval(osdTick); $('osd').classList.add('hidden'); S.bar = null; }
+function hideBarLater() {
   clearTimeout(osdTimer);
   osdTimer = setTimeout(function () {
-    if (S.playing && S.playing.kind === 'vod' && P.paused()) return hideOsdLater();  // paused: keep the time on screen
-    $('osd').classList.add('hidden'); clearInterval(osdTick);
+    if (S.playing && S.playing.kind === 'vod' && P.paused()) return hideBarLater();  // paused: keep the controls up
+    hideBar();
   }, 5000);
 }
-function vodOsd(p) {
-  var pos = P.pos(), dur = P.dur();
-  return '<h3 dir="auto">' + esc(p.title) + '</h3><div class="bar vod"><i style="width:' + (dur ? Math.round(pos * 100 / dur) : 0) + '%"></i></div>' +
-    '<div class="prow"><span class="t" dir="ltr">' + clock(pos) + ' / ' + clock(dur) + '</span><span>' + t('pause') + ' OK · ' + t('seek') + ' ◀ ▶' +
-    (p.tracks ? ' · <span data-k="DOWN">' + t('tracks') + ' ▼</span>' : '') + '</span></div>';
+function act(a, auto) {
+  var p = S.playing;
+  if (!p) return;
+  if (a === 'pp') P.toggle();
+  else if (a === 'rw' || a === 'ff') P.seek(a === 'ff' ? 30000 : -30000);
+  else if (a === 'stop') { if (p.kind === 'vod') return stopVod(); stopLive(); return leaveFull(); }
+  else if (a === 'tracks') return openTracks();
+  else if (a === 'fav') toggleFav(p.ch);
+  else if (p.kind === 'live') return zap(a === 'next' ? 1 : -1);
+  else {
+    var r = p.rec, e = r.eps, nx = (a === 'next' ? L.nextEpisode : L.prevEpisode)(e.by, e.seasons, r.season, r.ep.id);
+    if (nx) { savePos(); return playEpisode(e, nx.season, nx.ep, 0); }
+  }
+  showBar(null, auto);
+  setTimeout(function () { if (S.playing === p && barShown()) showBar(null, auto); }, 400);  // the play/pause icon and time settle
 }
 
 // ---------- audio and subtitle tracks (movies and episodes) ----------
@@ -400,7 +450,7 @@ function openTracks() {
   if (!list.length) return msg(t('noTracks'), 2000);
   var on = list.map(function (x) { return x.on; }).indexOf(true);
   S.tracks = { list: list, i: on >= 0 ? on : 0 };
-  $('osd').classList.add('hidden');
+  hideBar();
   renderTracks();
 }
 function closeTracks() { S.tracks = null; $('tracks').classList.add('hidden'); }
@@ -1103,21 +1153,37 @@ function uiKey(k) {
   return vodKey(k);
 }
 function playerKey(k) {
-  if (S.playing && S.playing.kind === 'live') {
-    if (k === 'BACK') return leaveFull();
-    if (k === 'CHUP' || k === 'UP') return zap(1);
-    if (k === 'CHDN' || k === 'DOWN') return zap(-1);
-    if (k === 'OK' && P.failed) playLive(S.playing.ch);
-    if (k === 'OK' || k === 'INFO') return osd();
+  var p = S.playing;
+  if (!p) return;
+  if (S.tracks) return tracksKey(k);
+  var vod = p.kind === 'vod', shown = barShown() && !S.bar.auto;
+  // the remote's media and channel keys always do their own thing
+  if (vod && (k === 'PLAYPAUSE' || k === 'PLAY' || k === 'PAUSE')) return act('pp', true);
+  if (vod && (k === 'FF' || k === 'RW')) return act(k === 'FF' ? 'ff' : 'rw', true);
+  if (k === 'STOP') return act('stop');
+  if (k === 'INFO') return shown ? hideBar() : showBar();
+  if (!vod && (k === 'CHUP' || k === 'CHDN')) return zap(k === 'CHUP' ? 1 : -1);
+  if (!vod && k === 'OK' && P.failed) playLive(p.ch);  // a failed channel: OK tries again
+  if (!shown) {
+    if (k === 'BACK') return vod ? stopVod() : leaveFull();
+    if (k === 'OK' || k === 'DOWN') return showBar();
+    if (vod && (k === 'LEFT' || k === 'RIGHT')) { P.seek(k === 'RIGHT' ? 30000 : -30000); return showBar(null, true); }
+    if (k === 'UP') return vod ? showBar() : zap(1);
     return;
   }
-  if (S.tracks) return tracksKey(k);
-  if (k === 'UP' || k === 'DOWN') return openTracks();
-  if (k === 'BACK' || k === 'STOP') return stopVod();
-  if (k === 'OK' || k === 'PLAYPAUSE' || k === 'PLAY' || k === 'PAUSE') P.toggle();
-  if (k === 'LEFT' || k === 'RW') P.seek(-30000);
-  if (k === 'RIGHT' || k === 'FF') P.seek(30000);
-  setTimeout(osd, 300);
+  var b = S.bar, list = controls(p), i = list.indexOf(b.a);
+  if (k === 'BACK') return hideBar();
+  if (b.row === 'seek') {
+    if (k === 'LEFT' || k === 'RIGHT') P.seek(k === 'RIGHT' ? 30000 : -30000);
+    if (k === 'OK') P.toggle();
+    if (k === 'DOWN') b.row = 'btns';
+  } else {
+    if (k === 'LEFT' && i > 0) b.a = list[i - 1];
+    if (k === 'RIGHT' && i < list.length - 1) b.a = list[i + 1];
+    if (k === 'UP' && vod) b.row = 'seek';
+    if (k === 'OK') return act(b.a);
+  }
+  showBar();
 }
 // Keys while an <input> has focus: only leave it on Enter/Done/Cancel/Up/Down/Esc/Back, let typing through.
 function inputKey(e, el) {
@@ -1154,7 +1220,12 @@ document.addEventListener('click', function (e) {
   if (S.full) {
     if (tr) { S.tracks.i = +tr.getAttribute('data-i'); return tracksKey('OK'); }
     if (S.tracks) return closeTracks();
-    return playerKey(k ? k.getAttribute('data-k') : 'OK');
+    var btn = el.closest('#osd [data-a]'), sk = el.closest('#osd .trk');
+    if (btn) { S.bar = S.bar || {}; S.bar.a = btn.getAttribute('data-a'); S.bar.row = 'btns'; return act(S.bar.a); }
+    if (sk) { var r = sk.getBoundingClientRect(); P.seekTo((e.clientX - r.left) / r.width * P.dur()); return showBar(); }
+    if (el.closest('#osd')) return showBar();
+    if (S.playing && S.playing.kind === 'vod') return act('pp');  // click on the picture: play/pause
+    return barShown() ? hideBar() : showBar();
   }
   if (k) return uiKey(k.getAttribute('data-k'));
   if (tab) { S.ti = +tab.getAttribute('data-i'); return enterTab(S.ti); }
@@ -1182,6 +1253,7 @@ document.addEventListener('click', function (e) {
 });
 var idleTimer;
 document.addEventListener('mousemove', function () {
+  if (S.full && S.playing && !S.tracks) { if (barShown()) hideBarLater(); else showBar(); }  // moving the mouse shows the controls
   document.body.classList.remove('idle');
   clearTimeout(idleTimer);
   idleTimer = setTimeout(function () { document.body.classList.add('idle'); }, 2500);
