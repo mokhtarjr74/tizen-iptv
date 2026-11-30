@@ -16,6 +16,8 @@ on the TV. They are not in this folder or in git.
 |---|---|---|
 | ![Movies: 2 rows of posters under the focused movie's details](docs/screenshots/movies.jpg) | ![Series: episodes of a season, resume bar on the last one watched](docs/screenshots/series.jpg) | ![Live tab in Arabic, mirrored right to left](docs/screenshots/arabic.jpg) |
 
+![Player controls: skipping ahead previews where you will land on the seek bar](docs/screenshots/player.jpg)
+
 The screenshots come from the browser dev mode with the fake provider in `dev/`, so the channels, posters and
 guide are placeholders. The video is Big Buck Bunny (© Blender Foundation, CC BY 3.0).
 
