@@ -1,4 +1,7 @@
+<!-- App icon: a play button sliced into channel rows, the focused row in on-air red. TV: 512x423 (app/icon.png). -->
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 423" width="512" height="423">
-<rect width="512" height="423" fill="#141415"/>
-<defs><clipPath id="sc"><rect x="96" y="82" width="320" height="214" rx="20"/></clipPath></defs><g clip-path="url(#sc)"><rect x="96" y="82" width="320" height="214" fill="#2e3b6b"/><circle cx="350" cy="150" r="34" fill="#f2b544"/><path d="M96 250 Q190 180 290 232 T416 214 V296 H96 Z" fill="#1f6f5c"/><path d="M96 280 Q220 238 416 270 V296 H96 Z" fill="#154a40"/><rect x="96" y="82" width="138" height="214" fill="#141415" opacity=".78"/><rect x="114" y="112" width="96" height="14" rx="7" fill="#85858b"/><rect x="108" y="144" width="114" height="30" rx="8" fill="#ededed"/><rect x="114" y="192" width="96" height="14" rx="7" fill="#85858b"/><rect x="114" y="222" width="70" height="14" rx="7" fill="#85858b"/></g><rect x="96" y="82" width="320" height="214" rx="20" fill="none" stroke="#ededed" stroke-width="14"/><circle cx="390" cy="108" r="12" fill="#e5484d"/><line x1="206" y1="338" x2="306" y2="338" stroke="#ededed" stroke-width="14" stroke-linecap="round"/>
+<defs><linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1e1e22"/><stop offset="1" stop-color="#0e0e10"/></linearGradient>
+<mask id="tri"><polygon points="190,104 190,319 372,211.5" fill="#fff" stroke="#fff" stroke-width="44" stroke-linejoin="round"/></mask></defs>
+<rect width="512" height="423" fill="url(#bg)"/>
+<g mask="url(#tri)"><rect x="160" y="78" width="260" height="41" fill="#ededed"/><rect x="160" y="135" width="260" height="41" fill="#ededed"/><rect x="160" y="192" width="260" height="41" fill="#e5484d"/><rect x="160" y="249" width="260" height="41" fill="#ededed"/><rect x="160" y="306" width="260" height="41" fill="#ededed"/></g>
 </svg>
