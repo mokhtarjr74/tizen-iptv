@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Fake Xtream Codes provider + static server for the app, for testing without real credentials.
 
-Run:  python3 dev/mock_xtream.py   ->  http://<laptop-ip>:8080/  (login: server <laptop-ip>:8080, demo / demo)
+Run:  python3 dev/mock_xtream.py   ->  http://<laptop-ip>:8090/  (login: server <laptop-ip>:8090, demo / demo)
 Streams redirect to public test videos. Sends no CORS headers on purpose (real providers often don't).
 """
 import base64, json, os, time
@@ -95,6 +95,6 @@ class H(SimpleHTTPRequestHandler):
 
 
 if __name__ == '__main__':
-    port = int(os.environ.get('PORT', 8080))
+    port = int(os.environ.get('PORT', 8090))
     print('mock xtream on :%d (user demo / pass demo)' % port, flush=True)
     ThreadingHTTPServer(('0.0.0.0', port), H).serve_forever()
