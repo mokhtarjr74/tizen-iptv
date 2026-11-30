@@ -6,8 +6,8 @@ var L = (function () {
   function normServer(s) {
     s = String(s || '').trim();
     if (!/^https?:\/\//i.test(s)) s = 'http://' + s;
-    var m = /^(https?:\/\/[^\/?#]+)/i.exec(s);
-    return m ? m[1] : s;
+    var m = /^(https?:\/\/)(?:[^\/?#@]*@)?([^\/?#]+)/i.exec(s);  // drop any user:pass@ so it never shows on screen
+    return m ? m[1] + m[2] : s;
   }
 
   function b64(s) {

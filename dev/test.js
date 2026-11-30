@@ -6,6 +6,7 @@ const acc = { server: 'http://h:8080', user: 'u', pass: 'p' };
 assert.strictEqual(L.normServer('h:8080/'), 'http://h:8080');
 assert.strictEqual(L.normServer(' https://h.tv:443/player_api.php?x=1 '), 'https://h.tv:443');
 assert.strictEqual(L.normServer('http://h:8080/c/'), 'http://h:8080');
+assert.strictEqual(L.normServer('http://u:p@h:8080/x'), 'http://h:8080');   // never keep login details in the address
 
 assert.strictEqual(L.b64('2KfZhNij2K7YqNin2LE='), 'الأخبار');   // Arabic UTF-8
 assert.strictEqual(L.b64(''), '');

@@ -3,7 +3,7 @@
 // Never put a stream/API URL in a message, log or the DOM: it carries the password. (Logo/poster URLs are provider art.)
 'use strict';
 var TV = typeof webapis !== 'undefined' && !!webapis.avplay;
-var ROWS = 8, GROWS = 11, RAIL = 7, CHIPS = 8, PREVIEW_MS = 1000;
+var ROWS = 8, GROWS = 11, COLS = 7, EPCOLS = 4, GRID_ROWS = 2, CHIPS = 8, PREVIEW_MS = 1000;
 var TABS = ['live', 'movies', 'series', 'settings'];
 var $ = function (id) { return document.getElementById(id); };
 var esc = function (s) {
@@ -100,7 +100,8 @@ function initials(name) {
   var w = String(name || '').replace(/[|()[\]:._\-]/g, ' ').trim().split(/\s+/);
   return (w[0] || '').charAt(0).toUpperCase() + (w[1] && /^[A-Za-z0-9]/.test(w[1]) ? w[1].charAt(0).toUpperCase() : '');
 }
-function img(url, cls) { return url ? '<img' + (cls ? ' class="' + cls + '"' : '') + ' src="' + esc(url) + '" onerror="this.remove()">' : ''; }
+var BAD = {};  // image URLs that failed once: don't re-create them on every render
+function img(url) { return url && !BAD[url] ? '<img src="' + esc(url) + '" onerror="BAD[this.getAttribute(\'src\')]=1;this.remove()">' : ''; }
 function setBg(url) {
   if (url === S.bgUrl) return;
   S.bgUrl = url;
@@ -229,7 +230,7 @@ function stopLive() {
 function goFull() {
   var c = focusedCh();
   if (!c) return;
-  if (!S.playing || S.playing.ch !== c) playLive(c);
+  if (!S.playing || S.playing.ch !== c || P.failed) playLive(c);
   S.full = true;
   document.body.classList.add('full');
   osd();
@@ -319,8 +320,9 @@ function loadEpg(ch) {
       return { title: L.b64(x.title), start: +x.start_timestamp || 0, stop: +x.stop_timestamp || 0,
         s: String(x.start || '').slice(11, 16), e: String(x.end || '').slice(11, 16) };
     });
-  }).catch(function () { return []; }).then(function (rows) {
-    S.epg[ch.stream_id] = { t: Date.now(), rows: rows };
+  }).catch(function () { return null; }).then(function (rows) {
+    S.epg[ch.stream_id] = { t: rows ? Date.now() : Date.now() - 270000, rows: rows || [] };  // a failed lookup retries after 30 s
+    rows = rows || [];
     return rows;
   });
   S.epg[ch.stream_id] = { t: 0, rows: [], loading: pr };
@@ -411,8 +413,8 @@ function restoreLive() {
 function slim(kind, r) {
   return (Array.isArray(r) ? r : []).map(function (x) {
     return kind === 'vod'
-      ? { stream_id: x.stream_id, name: x.name, icon: x.stream_icon, rating: x.rating, ext: x.container_extension }
-      : { series_id: x.series_id, name: x.name, icon: x.cover, plot: x.plot, genre: x.genre, year: String(x.releaseDate || x.year || '').slice(0, 4),
+      ? { stream_id: x.stream_id, name: x.name, k: L.norm(x.name), icon: x.stream_icon, rating: x.rating, ext: x.container_extension }
+      : { series_id: x.series_id, name: x.name, k: L.norm(x.name), icon: x.cover, plot: x.plot, genre: x.genre, year: String(x.releaseDate || x.year || '').slice(0, 4),
         rating: x.rating, backdrop: L.firstUrl(x.backdrop_path) };
   });
 }
@@ -423,11 +425,10 @@ function loadCats(v) {
     if (v.cats.length) openCat(v, 0); else render();
   }).catch(function (e) { v.cats = null; msg(t('loadFail') + ': ' + e.message, 4000); });
 }
-var catTimer;
 function openCat(v, ci) {
   v.ci = ci;
-  clearTimeout(catTimer);
-  catTimer = setTimeout(function () {
+  clearTimeout(v.timer);
+  v.timer = setTimeout(function () {
     var still = navToken(), cat = v.cats[ci];
     get(v.kind === 'vod' ? 'get_vod_streams' : 'get_series', { category_id: cat.id }).then(function (r) {
       if (!still() || v.ci !== ci || v.q) return;
@@ -487,7 +488,7 @@ function onSearch(value) {
     if (!q) { restoreLive(); return render(); }
     if (!l.before) l.before = { list: l.mode === 'ch' ? l.list : l.before.list, i: l.i, title: l.title };
     l.mode = 'ch'; l.q = value;
-    l.list = S.live.filter(function (c) { return L.norm(c.name).indexOf(q) >= 0; }).slice(0, 1000);
+    l.list = S.live.filter(function (c) { return c._k.indexOf(q) >= 0; }).slice(0, 1000);
     l.i = 0; l.title = t('results')(l.list.length);
     return render();
   }
@@ -498,17 +499,25 @@ function onSearch(value) {
   v.q = value; v.eps = null;
   var run = function () {
     if (v.q !== value) return;
-    v.items = v.all.filter(function (x) { return L.norm(x.name).indexOf(q) >= 0; }).slice(0, 300);
+    v.items = v.all.filter(function (x) { return x.k.indexOf(q) >= 0; }).slice(0, 300);
     v.i = 0;
     scheduleInfo();
     render();
   };
   if (v.all) return run();
-  msg(t('catalogue'));
-  get(v.kind === 'vod' ? 'get_vod_streams' : 'get_series').then(function (r) { msg(); v.all = slim(v.kind, r); run(); })
-    .catch(function (e) { msg(t('loadFail') + ': ' + e.message, 4000); });
+  if (!v.allP) {
+    msg(t('catalogue'));
+    v.allP = get(v.kind === 'vod' ? 'get_vod_streams' : 'get_series').then(function (r) { msg(); v.all = slim(v.kind, r); })
+      .catch(function (e) { v.allP = null; msg(t('loadFail') + ': ' + e.message, 4000); throw e; });
+  }
+  v.allP.then(run, function () {});
 }
-$('search').addEventListener('input', function () { onSearch(this.value); });
+var searchTimer;
+$('search').addEventListener('input', function () {
+  var val = this.value;
+  clearTimeout(searchTimer);
+  searchTimer = setTimeout(function () { onSearch(val); }, 200);
+});
 $('search').addEventListener('blur', function () { if (S.zone === 'search') { S.zone = contentZone(); render(); } });
 function contentZone() {
   if (S.tab === 0) return S.lv.list.length ? 'items' : 'groups';
@@ -556,7 +565,8 @@ function renderLive() {
     return '<div class="row' + (f ? ' focus' : cur ? ' on' : '') + '"><span dir="auto">' + esc(groupName(g)) + '</span>' +
       (g.n != null ? '<span class="n">' + g.n + '</span>' : '') + '</div>';
   }, GROWS) + '</div>';
-  h += '<div class="col channels"><div class="ltitle"><span dir="auto">' + esc(l.title) + '</span>' + (l.list.length ? '<b>' + (l.i + 1) + ' / ' + l.list.length + '</b>' : '') + '</div>';
+  var title = l.mode === 'catchup' ? l.title : l.q ? t('results')(l.list.length) : groupName(l.groups[l.gi]);
+  h += '<div class="col channels"><div class="ltitle"><span dir="auto">' + esc(title) + '</span>' + (l.list.length ? '<b>' + (l.i + 1) + ' / ' + l.list.length + '</b>' : '') + '</div>';
   h += l.list.length ? rows(l.list, l.i, S.zone === 'items' || S.zone === 'opts', l.mode === 'ch' ? chRow : catchRow, ROWS) : '<div class="empty">' + t('nothing') + '</div>';
   h += '</div>' + liveCard();
   var waiting = c && !P.failed && (pvTimer || (S.playing && S.playing.ch === c && !P.ok));
@@ -570,10 +580,15 @@ function poster(x, focus) {
 function epCard(x, focus) {
   return '<div class="poster ep' + (focus ? ' focus' : '') + '">' + img(x.icon) + '<span class="num">' + t('ep') + x.n + '</span><b dir="auto">' + esc(x.name) + '</b></div>';
 }
-function hero(title, meta, plot, primary, second) {
+function hero(title, meta, plot) {
   return '<div class="hero"><h1 dir="auto">' + esc(title) + '</h1><div class="metarow">' + meta + '</div>' +
-    (plot ? '<p class="plot" dir="auto">' + esc(plot) + '</p>' : '') +
-    '<div class="btns"><span class="btn primary">' + primary + '</span>' + (second ? '<span class="btn">' + second + '</span>' : '') + '</div></div>';
+    (plot ? '<p class="plot" dir="auto">' + esc(plot) + '</p>' : '') + '</div>';
+}
+// GRID_ROWS rows of `cols`, scrolled so the focused row stays visible.
+function grid(list, focus, active, fn, cols, cls) {
+  var r0 = L.windowStart(Math.floor(focus / cols), Math.ceil(list.length / cols), GRID_ROWS), h = '<div class="grid' + (cls ? ' ' + cls : '') + '">';
+  for (var i = r0 * cols; i < Math.min(list.length, (r0 + GRID_ROWS) * cols); i++) h += fn(list[i], i === focus && active, i === focus);
+  return h + '</div>';
 }
 function metaHtml(year, rating, genre, runtime) {
   return (year ? '<span class="m">' + esc(year) + '</span>' : '') + (rating && +rating ? '<span class="m">' + esc((+rating).toFixed(1)) + '/10</span>' : '') +
@@ -585,27 +600,27 @@ function renderVod() {
     var e = v.eps, s = e.series, list = e.by[e.seasons[e.si]], ep = list[e.i];
     setBg(s.backdrop || s.icon || null);
     h += hero(s.name, metaHtml(s.year, s.rating, s.genre, '') + '<span>' + t('season') + ' ' + esc(e.seasons[e.si]) + ' · ' + t('ep') + ep.n + '</span>',
-      ep.name || s.plot, '▶ ' + t('play'));
+      ep.name || s.plot);
     h += '<div class="cats">' + rows(e.seasons, e.si, zc, function (sn, f, cur) {
       return '<span class="chip' + (f ? ' focus' : cur ? ' on' : '') + '">' + t('season') + ' ' + esc(sn) + '</span>';
     }, CHIPS) + '</div>';
-    return h + '<div class="rail">' + rows(list, e.i, zi, epCard, 4) + '</div>';
+    return h + grid(list, e.i, zi, epCard, EPCOLS, 'eps');
   }
   var it = v.items[v.i];
   if (it) {
     if (v.kind === 'vod') {
       var inf = S.vinfo[it.stream_id] || {};
       setBg(inf.backdrop || it.icon || null);
-      h += hero(it.name, metaHtml(inf.year, inf.rating || it.rating, inf.genre, inf.runtime), inf.plot, '▶ ' + t('play'));
+      h += hero(it.name, metaHtml(inf.year, inf.rating || it.rating, inf.genre, inf.runtime), inf.plot);
     } else {
       setBg(it.backdrop || it.icon || null);
-      h += hero(it.name, metaHtml(it.year, it.rating, it.genre, ''), it.plot, t('episodes'));
+      h += hero(it.name, metaHtml(it.year, it.rating, it.genre, ''), it.plot);
     }
   } else setBg(null);
   h += '<div class="cats">' + (v.q ? '<span class="chip on">' + t('results')(v.items.length) + '</span>'
     : !v.cats || !v.cats.length ? '<span class="chip">' + t('loading') + '</span>'
     : rows(v.cats, v.ci, zc, function (c, f, cur) { return '<span class="chip' + (f ? ' focus' : cur ? ' on' : '') + '" dir="auto">' + esc(c.name) + '</span>'; }, CHIPS)) + '</div>';
-  h += '<div class="rail">' + (v.items.length ? rows(v.items, v.i, zi, poster, RAIL) : '') + '</div>';
+  if (v.items.length) h += grid(v.items, v.i, zi, poster, COLS);
   return h;
 }
 function settingsRows() {
@@ -641,7 +656,7 @@ function render() {
   sb.style.visibility = S.tab === 3 ? 'hidden' : '';
   sb.className = (S.zone === 'tabs' && S.ti === 4 ? 'cur' : '') + (S.zone === 'search' ? ' active' : '');
   $('search').placeholder = t(['sLive', 'sMovies', 'sSeries'][S.tab] || 'sLive');
-  if (S.tab === 0) { $('bg').className = 'clear'; $('scrim').className = 'live'; $('screen').innerHTML = renderLive(); }
+  if (S.tab === 0) { $('bg').className = 'clear'; setBg(null); $('scrim').className = 'live'; $('screen').innerHTML = renderLive(); }
   else if (S.tab === 3) { $('bg').className = ''; setBg(null); $('scrim').className = 'plain'; $('screen').innerHTML = renderSettings(); }
   else { $('bg').className = ''; $('scrim').className = 'hero'; $('screen').innerHTML = renderVod(); }
   $('hints').innerHTML = hintsHtml();
@@ -714,7 +729,7 @@ function connect(acc) {
     S.liveCats = Array.isArray(r[0]) ? r[0] : [];
     S.live = Array.isArray(r[1]) ? r[1] : [];
     S.byId = {}; S.byNum = {};
-    S.live.forEach(function (c) { S.byId[c.stream_id] = c; if (c.num) S.byNum[+c.num] = c; });
+    S.live.forEach(function (c) { S.byId[c.stream_id] = c; c._k = L.norm(c.name); if (c.num) S.byNum[+c.num] = c; });
     S.vd = [mkV('vod'), mkV('series')]; S.vinfo = {}; S.epg = {};
     S.lv.groups = liveGroups();
     $('login').classList.add('hidden');
@@ -743,7 +758,12 @@ function enterTab(i) {
     if (S.tab === 0) stopLive();
     S.tab = i;
     $('search').value = i === 0 ? S.lv.q : i === 3 ? '' : V().q;
-    if (i === 1 || i === 2) { var v = V(); if (!v.cats) loadCats(v); else scheduleInfo(); }
+    if (i === 1 || i === 2) {
+      var v = V();
+      if (!v.cats) loadCats(v);
+      else if (v.cats.length && !v.items.length && !v.q) openCat(v, v.ci);
+      else scheduleInfo();
+    }
   }
   S.zone = contentZone();
   schedulePreview();
@@ -800,13 +820,14 @@ function vodKey(k) {
     if (k === 'UP') return toTabs();
     if (k === 'BACK') { if (e) { v.eps = null; S.zone = 'items'; } else if (v.q) { $('search').value = ''; onSearch(''); } else return toTabs(); }
   } else if (S.zone === 'items') {
-    var list = e ? e.by[e.seasons[e.si]] : v.items, idx = e ? e.i : v.i, n = list.length;
+    var list = e ? e.by[e.seasons[e.si]] : v.items, idx = e ? e.i : v.i, n = list.length, cols = e ? EPCOLS : COLS;
     if (k === 'LEFT') idx = Math.max(0, idx - 1);
     if (k === 'RIGHT') idx = Math.min(n - 1, idx + 1);
-    if (k === 'CHUP') idx = Math.max(0, idx - RAIL);
-    if (k === 'CHDN') idx = Math.min(n - 1, idx + RAIL);
+    if (k === 'DOWN' && Math.floor(idx / cols) < Math.floor((n - 1) / cols)) idx = Math.min(n - 1, idx + cols);
+    if (k === 'UP') { if (idx >= cols) idx -= cols; else S.zone = 'cats'; }
+    if (k === 'CHUP') idx = Math.max(0, idx - cols * GRID_ROWS);
+    if (k === 'CHDN') idx = Math.min(n - 1, idx + cols * GRID_ROWS);
     if (e) e.i = idx; else { v.i = idx; scheduleInfo(); }
-    if (k === 'UP') S.zone = 'cats';
     if (k === 'OK') {
       var it = list[idx];
       if (e) return playVod(L.episodeUrl(S.acc, it.id, it.ext), e.series.name + ' · ' + t('season') + ' ' + e.seasons[e.si] + ' ' + t('ep') + it.n);

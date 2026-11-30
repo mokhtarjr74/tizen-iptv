@@ -26,9 +26,9 @@ body { color: var(--text); font: 400 28px/1.3 var(--sans); }
 #scrim.live { background: linear-gradient(90deg, rgba(15,15,16,.95) 0, rgba(15,15,16,.95) 60%, rgba(15,15,16,.25) 76%, rgba(15,15,16,0) 92%); }
 [dir="rtl"] #scrim.live { background: linear-gradient(270deg, rgba(15,15,16,.95) 0, rgba(15,15,16,.95) 60%, rgba(15,15,16,.25) 76%, rgba(15,15,16,0) 92%); }
 #scrim.hero { background: linear-gradient(90deg, rgba(15,15,16,.96) 0%, rgba(15,15,16,.8) 34%, rgba(15,15,16,0) 70%),
-  linear-gradient(0deg, rgba(15,15,16,.98) 0%, rgba(15,15,16,.92) 34%, rgba(15,15,16,0) 64%); }
+  linear-gradient(0deg, rgba(15,15,16,.98) 0%, rgba(15,15,16,.94) 54%, rgba(15,15,16,0) 82%); }
 [dir="rtl"] #scrim.hero { background: linear-gradient(270deg, rgba(15,15,16,.96) 0%, rgba(15,15,16,.8) 34%, rgba(15,15,16,0) 70%),
-  linear-gradient(0deg, rgba(15,15,16,.98) 0%, rgba(15,15,16,.92) 34%, rgba(15,15,16,0) 64%); }
+  linear-gradient(0deg, rgba(15,15,16,.98) 0%, rgba(15,15,16,.94) 54%, rgba(15,15,16,0) 82%); }
 #scrim.plain { background: var(--page); }
 #ui { position: fixed; left: 0; top: 0; width: 1920px; height: 1080px; }
 body.full #ui, body.full #bg, body.full #scrim { display: none; }
@@ -65,17 +65,18 @@ body.full #ui, body.full #bg, body.full #scrim { display: none; }
 .row.focus .n { color: rgba(20,20,21,.6); }
 .empty { color: var(--muted); padding: 16px 20px; }
 
-.channels { left: 400px; width: 736px; grid-gap: 8px; }
+.channels { left: 400px; width: 736px; grid-gap: 6px; }
 [dir="rtl"] .channels { left: auto; right: 400px; }
 .ltitle { height: 32px; padding: 0 20px; font-size: 22px; color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ltitle b { font: 400 20px/1 var(--mono); color: var(--muted); margin-inline-start: 12px; }
-.ch { display: flex; align-items: center; height: 92px; padding: 0 20px; border-radius: 16px; }
+.ch { display: flex; align-items: center; height: 88px; padding: 0 20px; border-radius: 16px; }
 .logo { position: relative; width: 64px; height: 64px; border-radius: 12px; flex: none; overflow: hidden; display: flex; align-items: center;
   justify-content: center; background: var(--raised); box-shadow: inset 0 0 0 1px var(--hair); font-weight: 600; font-size: 22px; margin-inline-end: 24px; }
-.logo img { position: absolute; left: 6px; top: 6px; width: 52px; height: 52px; object-fit: contain; }
+.logo img { position: absolute; left: 0; top: 0; width: 64px; height: 64px; padding: 6px; box-sizing: border-box; object-fit: contain; background: var(--raised); }
+.ch.focus .logo img { background: #fff; }   /* covers the initials behind a transparent logo */
 .num { font: 400 26px/1 var(--mono); color: var(--muted); width: 72px; flex: none; }
 .meta { min-width: 0; flex: 1; }
-.name { font-weight: 500; font-size: 30px; line-height: 1.1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.name { display: block; font-weight: 500; font-size: 30px; line-height: 1.1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .now { margin-top: 10px; height: 24px; font-size: 22px; line-height: 24px; color: var(--text-2); display: flex; align-items: center; white-space: nowrap; overflow: hidden; }
 .now span { overflow: hidden; text-overflow: ellipsis; }
 .bar { height: 4px; width: 112px; border-radius: 2px; background: var(--hair-2); overflow: hidden; flex: none; margin-inline-end: 16px; }
@@ -119,34 +120,33 @@ body.full #ui, body.full #bg, body.full #scrim { display: none; }
 @keyframes spin { to { transform: rotate(360deg); } }
 
 /* ---------- movies and series ---------- */
-.hero { position: absolute; left: 72px; top: 176px; width: 900px; }
+.hero { position: absolute; left: 72px; top: 152px; width: 1000px; }
 [dir="rtl"] .hero { left: auto; right: 72px; }
-.hero h1 { font-weight: 500; font-size: 64px; line-height: 1.05; letter-spacing: -0.02em; margin: 0 0 24px; max-height: 136px; overflow: hidden; }
+.hero h1 { font-weight: 500; font-size: 52px; line-height: 1.15; letter-spacing: -0.02em; margin: 0 0 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 [dir="rtl"] .hero h1 { letter-spacing: 0; }
 .metarow { display: flex; flex-wrap: wrap; align-items: center; font-size: 24px; color: var(--text-2); min-height: 32px; }
 /* physical margins keyed on the page direction: dir=auto children would resolve logical margins in their own direction */
 .metarow span { margin: 0 24px 0 0; }
 [dir="rtl"] .metarow span { margin: 0 0 0 24px; }
 .metarow .m { font-family: var(--mono); }
-.plot { font-size: 28px; line-height: 1.45; opacity: .86; margin: 24px 0 0; max-width: 820px; max-height: 122px; overflow: hidden; }
-.cats { position: absolute; left: 72px; right: 72px; top: 612px; display: flex; overflow: hidden; height: 52px; }
-.chip { flex: none; height: 52px; line-height: 52px; padding: 0 20px; border-radius: 10px; font-size: 24px; color: var(--text-2); margin-inline-end: 8px; }
+.plot { font-size: 26px; line-height: 1.45; opacity: .86; margin: 16px 0 0; max-width: 900px; max-height: 76px; overflow: hidden; }
+.cats { position: absolute; left: 72px; right: 72px; top: 368px; display: flex; overflow: hidden; height: 52px; }
+.chip { flex: none; height: 52px; line-height: 52px; padding: 0 20px; border-radius: 10px; font-size: 24px; color: var(--text-2); margin: 0 8px 0 0; }
+[dir="rtl"] .chip { margin: 0 0 0 8px; }   /* physical: dir=auto chips would resolve logical margins in their own direction */
 .chip.on { color: var(--text); background: var(--raised); box-shadow: inset 0 1px 0 rgba(255,255,255,.06); }
 .chip.focus { background: var(--focus-bg); color: var(--focus-ink); box-shadow: none; }
-.rail { position: absolute; left: 72px; right: 0; top: 692px; height: 360px; display: flex; }
-[dir="rtl"] .rail { left: 0; right: 72px; }
-.poster { position: relative; flex: none; width: 208px; height: 312px; border-radius: 12px; overflow: hidden; margin-inline-end: 28px;
+.grid { position: absolute; left: 72px; top: 444px; display: grid; grid-template-columns: repeat(7, 168px); grid-gap: 32px 40px; }
+[dir="rtl"] .grid { left: auto; right: 72px; }
+.grid.eps { grid-template-columns: repeat(4, 352px); }
+.poster { position: relative; width: 168px; height: 252px; border-radius: 12px; overflow: hidden;
   background: var(--card); box-shadow: inset 0 0 0 1px var(--hair); transition: transform 180ms var(--ease); transform-origin: 50% 100%; }
 .poster img { position: absolute; left: 0; top: 0; width: 100%; height: 100%; object-fit: cover; }
-.poster b { position: absolute; left: 16px; right: 16px; bottom: 16px; font-weight: 500; font-size: 22px; line-height: 1.2; color: var(--text-2); max-height: 108px; overflow: hidden; }
+.poster b { position: absolute; left: 12px; right: 12px; bottom: 12px; font-weight: 500; font-size: 20px; line-height: 1.2; color: var(--text-2); max-height: 96px; overflow: hidden; }
 .poster.focus { transform: scale(1.05); outline: 4px solid var(--focus-bg); outline-offset: 4px; }
-.poster.ep { width: 384px; height: 216px; }
+.poster.ep { width: 352px; height: 198px; }
 .poster.ep b { color: #fff; text-shadow: 0 1px 8px rgba(0,0,0,.8); }
 .poster.ep .num { position: absolute; left: 16px; top: 16px; color: #fff; text-shadow: 0 1px 8px rgba(0,0,0,.8); }
 [dir="rtl"] .poster.ep .num { left: auto; right: 16px; }
-.btns { display: flex; margin-top: 40px; }
-.btns .btn { margin-inline-end: 16px; height: 72px; padding: 0 36px; font-size: 28px; }
-.btns .btn.primary { background: var(--focus-bg); color: var(--focus-ink); box-shadow: none; }
 
 /* ---------- hints, overlays ---------- */
 #hints { position: absolute; left: 72px; bottom: 40px; display: flex; font-size: 22px; color: var(--text-2); }
