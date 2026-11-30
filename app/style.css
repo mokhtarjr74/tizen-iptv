@@ -36,7 +36,7 @@ body.full #ui, body.full #bg, body.full #scrim { display: none; }
 /* ---------- top bar ---------- */
 #top { position: absolute; left: 72px; right: 72px; top: 48px; height: 72px; display: flex; align-items: center; }
 #word { font-weight: 600; font-size: 30px; margin-inline-end: 40px; display: flex; align-items: center; }
-#word i { width: 12px; height: 12px; border-radius: 50%; background: var(--onair); margin-inline-end: 12px; }
+#word svg { width: 30px; height: 34px; flex: none; margin-inline-end: 14px; }   /* the app icon's mark, see docs/icon.svg */
 #tabs { display: flex; }
 .tab { position: relative; height: 64px; line-height: 64px; padding: 0 24px; border-radius: 12px; font-weight: 500; font-size: 30px; color: var(--text-2); }
 .tab.on { color: var(--text); }

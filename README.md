@@ -1,3 +1,5 @@
+<img src="desktop/icon.png" width="96" alt="App icon: a play button made of channel rows, the selected row in red">
+
 # IPTV for the Samsung TV
 
 A small Tizen web app that plays your Xtream Codes IPTV subscription on the living-room TV
