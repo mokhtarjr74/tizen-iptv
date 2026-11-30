@@ -86,4 +86,4 @@ Settings → Change login.
 
 Files: `app/` is everything that goes on the TV (`lib.js` URL helpers, `app.js` UI/keys/player).
 `dev/` holds tests and the fake provider. `docs/` holds the design and plan.
-Fonts: IBM Plex, under the SIL Open Font License 1.1.
+Code: MIT License, see `LICENSE`. Fonts: IBM Plex, under the SIL Open Font License 1.1.
