@@ -1,35 +1,41 @@
 <!DOCTYPE html>
-<html>
+<html dir="ltr" lang="en">
 <head>
 <meta charset="utf-8">
 <title>IPTV</title>
+<link rel="stylesheet" href="fonts.css">
 <link rel="stylesheet" href="style.css">
 <script src="$WEBAPIS/webapis/webapis.js"></script>
 </head>
 <body>
 <object id="av" type="application/avplayer"></object>
 <video id="vid"></video>
+<div id="bg"></div>
+<div id="scrim"></div>
 
-<div id="ui">
-  <div id="tabs"></div>
-  <div id="cols">
-    <div id="c0" class="col"></div>
-    <div id="c1" class="col"><div id="c1h"></div><input id="search" placeholder="Type a channel name"><div id="c1l"></div></div>
-    <div id="c2" class="col"></div>
+<div id="ui" class="hidden">
+  <div id="top">
+    <span id="word"><i></i>IPTV</span>
+    <span id="tabs"></span>
+    <span id="sbox"><svg viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L20 20"/></svg><input id="search" autocomplete="off"></span>
+    <span id="clock"></span>
   </div>
+  <div id="screen"></div>
+  <div id="hints"></div>
 </div>
 
 <div id="login" class="hidden">
-  <h1>Sign in to your IPTV</h1>
-  <p class="note">Xtream Codes details from your provider. Saved only on this TV.</p>
-  <label>Server (e.g. http://example.com:8080)</label><input id="srv" autocomplete="off">
-  <label>Username</label><input id="usr" autocomplete="off">
-  <label>Password</label><input id="pwd" type="password" autocomplete="off">
-  <div id="go" class="btn">Connect</div>
+  <div id="lng"><span data-l="en">English</span><span data-l="ar">العربية</span></div>
+  <h1 data-t="signin"></h1>
+  <p class="note" data-t="signinNote"></p>
+  <label data-t="server"></label><input id="srv" autocomplete="off" dir="ltr">
+  <label data-t="user"></label><input id="usr" autocomplete="off" dir="ltr">
+  <label data-t="pass"></label><input id="pwd" type="password" autocomplete="off" dir="ltr">
+  <div id="go" class="btn" data-t="connect"></div>
   <p id="lerr"></p>
 </div>
 
-<div id="banner" class="hidden"></div>
+<div id="osd" class="hidden"></div>
 <div id="num" class="hidden"></div>
 <div id="msg" class="hidden"></div>
 <script src="lib.js"></script>

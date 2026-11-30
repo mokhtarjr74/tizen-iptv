@@ -1,10 +1,10 @@
 /* global L, webapis, tizen, Hls */
 // UI, remote keys and player. Chromium 76: no ?. ?? replaceAll.
-// Never put a stream/API URL in a message, log or the DOM: it carries the password.
+// Never put a stream/API URL in a message, log or the DOM: it carries the password. (Logo/poster URLs are provider art.)
 'use strict';
 var TV = typeof webapis !== 'undefined' && !!webapis.avplay;
-var ROWS = 12;
-var TABS = ['Live', 'Movies', 'Series', 'Settings'];
+var ROWS = 8, GROWS = 11, RAIL = 7, CHIPS = 8, PREVIEW_MS = 1000;
+var TABS = ['live', 'movies', 'series', 'settings'];
 var $ = function (id) { return document.getElementById(id); };
 var esc = function (s) {
   return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) {
@@ -18,10 +18,50 @@ function store(k, v) {
   } catch (e) { return null; }
 }
 
-var S = { acc: null, info: null, ext: 'm3u8', live: [], byId: {}, byNum: {}, favs: store('favs') || [],
-  tab: 0, t: [], zone: 'login', nav: 0, di: 0, li: 0, play: null, epg: {}, numBuf: '' };
-var T = function () { return S.t[S.tab]; };
-var cur = function () { var s = T().stack; return s[s.length - 1]; };
+// ---------- words ----------
+var WORDS = {
+  en: { live: 'Live', movies: 'Movies', series: 'Series', settings: 'Settings', sLive: 'Search channels', sMovies: 'Search movies',
+    sSeries: 'Search series', fav: 'Favorites', all: 'All channels', results: function (n) { return n + (n === 1 ? ' result' : ' results'); },
+    onair: 'Live', next: 'Next', noGuide: 'No guide information', addFav: 'Add to favorites', delFav: 'Remove favorite',
+    catchup: 'Catch-up', full: 'Full screen', options: 'Options', page: 'Page', play: 'Play', episodes: 'Episodes', season: 'Season',
+    ep: 'E', starting: 'Starting preview', loading: 'Loading', buffering: 'Buffering', categories: 'Categories', back: 'Back',
+    select: 'Select', pause: 'Pause', seek: '30 s', language: 'Language', langName: 'English', account: 'Account',
+    changeLogin: 'Change login', reload: 'Reload lists', user: 'Username', status: 'Status', expires: 'Expires', never: 'Never',
+    connections: 'Connections', server: 'Server', signin: 'Sign in to your IPTV',
+    signinNote: 'Xtream Codes details from your provider. Saved only on this TV.', pass: 'Password', connect: 'Connect',
+    fill: 'Fill in all three fields', noChannel: 'No channel with that number', exit: 'Press Back again to exit',
+    cantPlay: 'Cannot play this', noResponse: 'no response, try another channel', loadFail: 'Loading failed',
+    connectFail: 'Could not connect', wrongLogin: 'wrong username or password', network: 'network error, check the server address and Wi-Fi',
+    noAnswer: 'no answer from the server', serverSaid: 'server answered', noCatchup: 'No catch-up for this channel',
+    noEpisodes: 'No episodes', added: 'Added to favorites', removed: 'Removed from favorites', catalogue: 'Loading the whole catalogue',
+    nothing: 'Nothing here', cantSeek: 'Cannot seek here' },
+  ar: { live: 'مباشر', movies: 'أفلام', series: 'مسلسلات', settings: 'الإعدادات', sLive: 'ابحث عن قناة', sMovies: 'ابحث عن فيلم',
+    sSeries: 'ابحث عن مسلسل', fav: 'المفضلة', all: 'كل القنوات', results: function (n) { return n + ' نتيجة'; },
+    onair: 'على الهواء', next: 'التالي', noGuide: 'لا يوجد دليل برامج', addFav: 'أضف إلى المفضلة', delFav: 'احذف من المفضلة',
+    catchup: 'إعادة المشاهدة', full: 'ملء الشاشة', options: 'خيارات', page: 'صفحة', play: 'تشغيل', episodes: 'الحلقات', season: 'الموسم',
+    ep: 'ح', starting: 'جارٍ تشغيل المعاينة', loading: 'جارٍ التحميل', buffering: 'جارٍ التخزين المؤقت', categories: 'الأقسام', back: 'رجوع',
+    select: 'اختيار', pause: 'إيقاف مؤقت', seek: '30 ث', language: 'اللغة', langName: 'العربية', account: 'الحساب',
+    changeLogin: 'تغيير الحساب', reload: 'تحديث القوائم', user: 'اسم المستخدم', status: 'الحالة', expires: 'ينتهي', never: 'لا ينتهي',
+    connections: 'الاتصالات', server: 'الخادم', signin: 'سجّل الدخول إلى IPTV',
+    signinNote: 'بيانات Xtream Codes من مزوّد الخدمة. تُحفظ على هذا التلفاز فقط.', pass: 'كلمة المرور', connect: 'اتصال',
+    fill: 'املأ الحقول الثلاثة', noChannel: 'لا توجد قناة بهذا الرقم', exit: 'اضغط رجوع مرة أخرى للخروج',
+    cantPlay: 'تعذّر التشغيل', noResponse: 'لا استجابة، جرّب قناة أخرى', loadFail: 'تعذّر التحميل',
+    connectFail: 'تعذّر الاتصال', wrongLogin: 'اسم المستخدم أو كلمة المرور غير صحيحة', network: 'خطأ في الشبكة، تحقق من عنوان الخادم والواي فاي',
+    noAnswer: 'الخادم لا يستجيب', serverSaid: 'رد الخادم', noCatchup: 'لا تتوفر إعادة لهذه القناة',
+    noEpisodes: 'لا توجد حلقات', added: 'أُضيفت إلى المفضلة', removed: 'حُذفت من المفضلة', catalogue: 'جارٍ تحميل القائمة كاملة',
+    nothing: 'لا يوجد شيء هنا', cantSeek: 'لا يمكن التقديم هنا' }
+};
+function t(k) { return WORDS[S.lang][k]; }
+
+function mkV(kind) { return { kind: kind, cats: null, ci: 0, items: [], i: 0, q: '', all: null, before: null, eps: null }; }
+var S = { acc: null, info: null, ext: 'm3u8', lang: store('lang') === 'ar' ? 'ar' : 'en',
+  live: [], byId: {}, byNum: {}, liveCats: [], favs: store('favs') || [],
+  tab: 0, ti: 0, zone: 'login', li: 1, oi: 0, si: 0, nav: 0,
+  lv: { groups: [], gi: 1, list: [], i: 0, title: '', mode: 'ch', q: '', before: null },
+  vd: [mkV('vod'), mkV('series')],
+  playing: null, full: false, epg: {}, vinfo: {}, bgUrl: null, resume: null, numBuf: '' };
+var V = function () { return S.vd[S.tab - 1]; };
+var focusedCh = function () { var l = S.lv; return l.mode === 'ch' ? l.list[l.i] : null; };
 
 // ---------- keys ----------
 var K = { LEFT: 37, UP: 38, RIGHT: 39, DOWN: 40, OK: 13, BACK: 10009, CHUP: 427, CHDN: 428, PLAYPAUSE: 10252,
@@ -45,7 +85,7 @@ function keyName(c) {
   return null;
 }
 
-// ---------- small UI helpers ----------
+// ---------- small helpers ----------
 var msgTimer;
 function msg(text, ms) {
   clearTimeout(msgTimer);
@@ -53,52 +93,55 @@ function msg(text, ms) {
   $('msg').classList.toggle('hidden', !text);
   if (text && ms) msgTimer = setTimeout(function () { msg(); }, ms);
 }
-function hm(sec) {
-  var d = new Date(sec * 1000), p = function (n) { return (n < 10 ? '0' : '') + n; };
-  return p(d.getHours()) + ':' + p(d.getMinutes());
+var pad = function (n) { return (n < 10 ? '0' : '') + n; };
+function hm(sec) { var d = new Date(sec * 1000); return pad(d.getHours()) + ':' + pad(d.getMinutes()); }
+function clock(ms) { var s = Math.floor(ms / 1000); return Math.floor(s / 3600) + ':' + pad(Math.floor(s / 60) % 60) + ':' + pad(s % 60); }
+function initials(name) {
+  var w = String(name || '').replace(/[|()[\]:._\-]/g, ' ').trim().split(/\s+/);
+  return (w[0] || '').charAt(0).toUpperCase() + (w[1] && /^[A-Za-z0-9]/.test(w[1]) ? w[1].charAt(0).toUpperCase() : '');
 }
-function clock(ms) {
-  var s = Math.floor(ms / 1000), p = function (n) { return (n < 10 ? '0' : '') + n; };
-  return Math.floor(s / 3600) + ':' + p(Math.floor(s / 60) % 60) + ':' + p(s % 60);
+function img(url, cls) { return url ? '<img' + (cls ? ' class="' + cls + '"' : '') + ' src="' + esc(url) + '" onerror="this.remove()">' : ''; }
+function setBg(url) {
+  if (url === S.bgUrl) return;
+  S.bgUrl = url;
+  $('bg').style.backgroundImage = url ? 'url("' + String(url).replace(/["\\\n\r]/g, encodeURIComponent) + '")' : '';
 }
 
 // ---------- network ----------
 function get(action, params, acc) {
-  var ctl = new AbortController(), t = setTimeout(function () { ctl.abort(); }, 45000);
+  var ctl = new AbortController(), tm = setTimeout(function () { ctl.abort(); }, 45000);
   return fetch(L.apiUrl(acc || S.acc, action, params), { signal: ctl.signal }).then(function (r) {
-    if (!r.ok) throw new Error('server answered ' + r.status);
+    if (!r.ok) throw new Error(t('serverSaid') + ' ' + r.status);
     return r.json();
   }, function (e) {
-    throw new Error(e.name === 'AbortError' ? 'no answer from the server' : 'network error, check the server address and Wi-Fi');
-  }).finally(function () { clearTimeout(t); });
+    throw new Error(e.name === 'AbortError' ? t('noAnswer') : t('network'));
+  }).finally(function () { clearTimeout(tm); });
 }
-// A slow answer must not land after the user moved on (other tab, playing, newer request).
+// A slow answer must not land after the user moved on (other tab, full screen, newer request).
 function navToken() {
   var n = ++S.nav, tab = S.tab;
-  return function () { return n === S.nav && tab === S.tab && S.zone !== 'player'; };
+  return function () { return n === S.nav && tab === S.tab && !S.full; };
 }
 
 // ---------- player ----------
 var P = {
-  url: null, hls: null,
+  url: null, hls: null, ok: false, failed: false,
   play: function (url, startMs) {
     P.stop();
-    P.url = url;
-    P.ok = false;
-    msg('Loading…');
-    var fail = function (why) { if (P.url === url) msg('Cannot play this (' + why + ')', 6000); };
-    var ok = function () { P.ok = true; msg(); };
+    P.url = url; P.ok = false; P.failed = false;
+    var fail = function (why) { if (P.url === url) { P.failed = true; msg(t('cantPlay') + ' (' + why + ')', 6000); render(); } };
+    var ok = function () { if (P.url === url) { P.ok = true; if (S.full) msg(); render(); } };
     // a dead stream can hang in prepare with no error event: say so instead of a silent black screen
-    P.timer = setTimeout(function () { if (!P.ok) fail('no response, try another channel'); }, 20000);
+    P.timer = setTimeout(function () { if (!P.ok) fail(t('noResponse')); }, 20000);
     if (TV) {
       var av = webapis.avplay;
       try {
         av.open(url);
         av.setDisplayRect(0, 0, 1920, 1080);
         av.setListener({
-          onbufferingstart: function () { msg('Buffering…'); },
-          onbufferingcomplete: function () { msg(); },
-          onstreamcompleted: function () { leavePlayer(); },
+          onbufferingstart: function () { if (S.full) msg(t('buffering')); },
+          onbufferingcomplete: function () { if (S.full) msg(); },
+          onstreamcompleted: function () { if (S.playing && S.playing.kind === 'vod') stopVod(); },
           onerror: function (type) { fail(type); }
         });
         av.prepareAsync(function () {
@@ -112,7 +155,7 @@ var P = {
       var v = $('vid');
       v.onerror = function () { fail('media error'); };
       v.onplaying = ok;
-      v.onended = leavePlayer;
+      v.onended = function () { if (S.playing && S.playing.kind === 'vod') stopVod(); };
       if (/\.m3u8$/.test(url) && window.Hls && Hls.isSupported()) {
         P.hls = new Hls();
         P.hls.on(Hls.Events.ERROR, function (ev, d) { if (d.fatal) fail(d.details); });
@@ -126,12 +169,11 @@ var P = {
   stop: function () {
     clearTimeout(P.timer);
     if (!P.url) return;
-    P.url = null;
+    P.url = null; P.ok = false;
     if (TV) {
       try { webapis.avplay.stop(); } catch (e) { /* not playing */ }
       try { webapis.avplay.close(); } catch (e) { /* already closed */ }
-    }
-    else {
+    } else {
       if (P.hls) { P.hls.destroy(); P.hls = null; }
       var v = $('vid'); v.onerror = null; v.removeAttribute('src'); v.load();
     }
@@ -145,7 +187,7 @@ var P = {
       if (!TV) $('vid').currentTime += ms / 1000;
       else if (ms > 0) webapis.avplay.jumpForward(ms);
       else webapis.avplay.jumpBackward(-ms);
-    } catch (e) { msg('Cannot seek here', 2000); }
+    } catch (e) { msg(t('cantSeek'), 2000); }
   },
   pos: function () { try { return TV ? webapis.avplay.getCurrentTime() : $('vid').currentTime * 1000; } catch (e) { return 0; } },
   dur: function () { try { return TV ? webapis.avplay.getDuration() : ($('vid').duration || 0) * 1000; } catch (e) { return 0; } }
@@ -153,7 +195,7 @@ var P = {
 
 document.addEventListener('visibilitychange', function () {
   if (document.hidden && P.url) {
-    S.resume = { url: P.url, ms: S.play.kind === 'live' ? 0 : P.pos() };
+    S.resume = { url: P.url, ms: S.playing && S.playing.kind === 'vod' ? P.pos() : 0 };
     P.stop();
   } else if (!document.hidden && S.resume) {
     P.play(S.resume.url, S.resume.ms);
@@ -161,58 +203,92 @@ document.addEventListener('visibilitychange', function () {
   }
 });
 
-function enterPlayer(play) {
-  S.play = play;
-  S.zone = 'player';
-  document.body.className = 'playing';
-  banner();
+// ---------- live: preview, full screen, zapping ----------
+var pvTimer;
+function schedulePreview() {
+  clearTimeout(pvTimer); pvTimer = null;
+  var c = focusedCh();
+  if (S.tab !== 0 || !c || S.full || (S.playing && S.playing.ch === c)) return;
+  pvTimer = setTimeout(function () {
+    pvTimer = null;
+    if (S.tab === 0 && focusedCh() === c && !S.full) playLive(c);
+  }, PREVIEW_MS);
 }
-function leavePlayer() {
-  P.stop();
-  document.body.className = '';
-  $('banner').classList.add('hidden');
-  msg();
-  var l = cur(), p = S.play;
-  if (l && p && p.kind === 'live' && l.items === p.list) l.i = p.i;  // keep focus on the channel you zapped to
-  S.zone = l ? 'items' : 'groups';
+function playLive(c) {
+  clearTimeout(pvTimer); pvTimer = null;
+  store('last', c.stream_id);
+  P.play(L.liveUrl(S.acc, c.stream_id, S.ext));
+  S.playing = { kind: 'live', ch: c };
+  loadEpg(c);
   render();
 }
-function playLive(list, i) {
-  var ch = list[i];
-  store('last', ch.stream_id);
-  P.play(L.liveUrl(S.acc, ch.stream_id, S.ext));
-  enterPlayer({ kind: 'live', list: list, i: i });
+function stopLive() {
+  clearTimeout(pvTimer); pvTimer = null;
+  if (S.playing && S.playing.kind === 'live') { P.stop(); S.playing = null; }
 }
-function playVod(url, title, startMs) {
-  P.play(url, startMs);
-  enterPlayer({ kind: 'vod', title: title });
+function goFull() {
+  var c = focusedCh();
+  if (!c) return;
+  if (!S.playing || S.playing.ch !== c) playLive(c);
+  S.full = true;
+  document.body.classList.add('full');
+  osd();
+}
+function leaveFull() {
+  S.full = false;
+  document.body.classList.remove('full');
+  $('osd').classList.add('hidden');
+  msg();
+  var l = S.lv, p = S.playing;
+  if (p && p.kind === 'live') { var i = l.list.indexOf(p.ch); if (i >= 0 && l.mode === 'ch') l.i = i; }
+  if (S.tab === 0) S.zone = l.list.length ? 'items' : 'groups';
+  render();
 }
 function zap(d) {
-  var p = S.play, n = p.list.length;
-  playLive(p.list, (p.i + d + n) % n);
+  var l = S.lv, n = l.list.length;
+  if (l.mode !== 'ch' || !n) return;
+  l.i = (l.i + d + n) % n;
+  playLive(l.list[l.i]);
+  osd();
+}
+function playVod(url, title, startMs) {
+  clearTimeout(pvTimer); pvTimer = null;
+  P.play(url, startMs);
+  S.playing = { kind: 'vod', title: title };
+  S.full = true;
+  document.body.classList.add('full');
+  osd();
+}
+function stopVod() {
+  P.stop();
+  S.playing = null;
+  leaveFull();
+  schedulePreview();
 }
 
-var bannerTimer;
-function banner() {
-  var p = S.play, b = $('banner'), h;
+var osdTimer;
+function osd() {
+  var p = S.playing, o = $('osd'), h;
+  if (!p) return;
   if (p.kind === 'live') {
-    var ch = p.list[p.i];
-    h = '<h3 dir="auto">' + esc(ch.num) + '  ' + esc(ch.name) + '</h3><div class="epg" id="bepg">' + epgHtml(ch) + '</div>';
-    loadEpg(ch).then(function () { var e = $('bepg'); if (e && S.play === p) e.innerHTML = epgHtml(ch); });
+    var c = p.ch;
+    h = '<div class="live"><i></i>' + t('onair') + '</div><h3><span class="n">' + esc(c.num || '') + '</span><span dir="auto">' + esc(c.name) + '</span></h3>' + epgBlock(c);
+    loadEpg(c).then(function () { if (S.playing === p && !o.classList.contains('hidden')) o.innerHTML = '<div class="live"><i></i>' + t('onair') + '</div><h3><span class="n">' + esc(c.num || '') + '</span><span dir="auto">' + esc(c.name) + '</span></h3>' + epgBlock(c); });
   } else {
-    h = '<h3 dir="auto">' + esc(p.title) + '</h3><div>' + clock(P.pos()) + ' / ' + clock(P.dur()) +
-      '   ·   OK pause · ◀ ▶ 30 s</div>';
+    var pos = P.pos(), dur = P.dur();
+    h = '<h3 dir="auto">' + esc(p.title) + '</h3><div class="bar vod"><i style="width:' + (dur ? Math.round(pos * 100 / dur) : 0) + '%"></i></div>' +
+      '<div class="prow"><span class="t" dir="ltr">' + clock(pos) + ' / ' + clock(dur) + '</span><span>' + t('pause') + ' OK · ' + t('seek') + ' ◀ ▶</span></div>';
   }
-  b.innerHTML = h;
-  b.classList.remove('hidden');
-  clearTimeout(bannerTimer);
-  bannerTimer = setTimeout(function () { b.classList.add('hidden'); }, 5000);
+  o.innerHTML = h;
+  o.classList.remove('hidden');
+  clearTimeout(osdTimer);
+  osdTimer = setTimeout(function () { o.classList.add('hidden'); }, 5000);
 }
 
 // number keys: type a channel number, jump after 1.5 s
 var numTimer;
 function digit(n) {
-  if (S.play && S.play.kind === 'vod' && S.zone === 'player') return;
+  if (S.full && S.playing && S.playing.kind === 'vod') return;
   S.numBuf = (S.numBuf + n).slice(-4);
   $('num').textContent = S.numBuf;
   $('num').classList.remove('hidden');
@@ -221,214 +297,374 @@ function digit(n) {
     var ch = S.byNum[+S.numBuf];
     S.numBuf = '';
     $('num').classList.add('hidden');
-    if (!ch) return msg('No channel with that number', 2000);
-    playLive(S.live, S.live.indexOf(ch));
+    if (!ch) return msg(t('noChannel'), 2000);
+    if (S.playing && S.playing.kind === 'vod') P.stop();
+    S.tab = 0;
+    openLiveGroup(1);
+    S.lv.i = S.live.indexOf(ch);
+    goFull();
   }, 1500);
 }
 
 // ---------- EPG ----------
 function loadEpg(ch) {
   var c = S.epg[ch.stream_id];
-  if (c && Date.now() - c.t < 300000) return Promise.resolve(c.rows);
-  return get('get_short_epg', { stream_id: ch.stream_id, limit: 2 }).then(function (d) {
+  if (c && (c.loading || Date.now() - c.t < 300000)) return c.loading || Promise.resolve(c.rows);
+  var pr = get('get_short_epg', { stream_id: ch.stream_id, limit: 2 }).then(function (d) {
     return (d.epg_listings || []).map(function (x) {
-      return { title: L.b64(x.title),
-        start: x.start_timestamp ? hm(+x.start_timestamp) : String(x.start || '').slice(11, 16),
-        end: x.stop_timestamp ? hm(+x.stop_timestamp) : String(x.end || '').slice(11, 16) };
+      return { title: L.b64(x.title), start: +x.start_timestamp || 0, stop: +x.stop_timestamp || 0,
+        s: String(x.start || '').slice(11, 16), e: String(x.end || '').slice(11, 16) };
     });
   }).catch(function () { return []; }).then(function (rows) {
     S.epg[ch.stream_id] = { t: Date.now(), rows: rows };
     return rows;
   });
+  S.epg[ch.stream_id] = { t: 0, rows: [], loading: pr };
+  return pr;
 }
-function epgHtml(ch) {
-  var c = S.epg[ch.stream_id];
-  if (!c) return '<div>…</div>';
-  if (!c.rows.length) return '<div>No guide info</div>';
-  return c.rows.map(function (r, i) {
-    return '<div dir="auto"><b>' + (i ? 'Next' : 'Now') + ' ' + r.start + '–' + r.end + '</b>' + esc(r.title) + '</div>';
-  }).join('');
+var epgTimer;
+function epgVisible(list) {
+  clearTimeout(epgTimer);
+  epgTimer = setTimeout(function () {
+    var todo = list.filter(function (c) { var e = S.epg[c.stream_id]; return !e || (!e.loading && Date.now() - e.t > 300000); });
+    if (!todo.length) return;
+    Promise.all(todo.map(loadEpg)).then(function () { if (S.tab === 0 && !S.full) render(); });
+  }, 350);
+}
+function epgNow(c) {
+  var e = S.epg[c.stream_id], now = Date.now() / 1000;
+  if (!e || !e.rows.length) return null;
+  var r = e.rows.filter(function (x) { return x.start <= now && now < x.stop; })[0] || e.rows[0];
+  return { title: r.title, pct: L.progress(r.start, r.stop, now) };
+}
+function epgBlock(c) {
+  var e = S.epg[c.stream_id];
+  if (!e || e.loading) return '<p>…</p>';
+  if (!e.rows.length) return '<p>' + t('noGuide') + '</p>';
+  var now = Date.now() / 1000, r0 = e.rows[0], r1 = e.rows[1];
+  var span = function (r) { return r.start ? hm(r.start) + '–' + hm(r.stop) : r.s + '–' + r.e; };
+  return '<div class="prow"><span class="t" dir="ltr">' + span(r0) + '</span><span dir="auto">' + esc(r0.title) + '</span></div>' +
+    '<div class="bar"><i style="width:' + L.progress(r0.start, r0.stop, now) + '%"></i></div>' +
+    (r1 ? '<div class="prow next"><span class="t" dir="ltr">' + (r1.start ? hm(r1.start) : r1.s) + '</span><span dir="auto">' + esc(r1.title) + '</span></div>' : '');
 }
 
-// ---------- catch-up ----------
+// ---------- live lists ----------
+function liveGroups() {
+  var count = {};
+  S.live.forEach(function (c) { count[c.category_id] = (count[c.category_id] || 0) + 1; });
+  return [{ kind: 'favs' }, { kind: 'all', n: S.live.length }].concat(S.liveCats.map(function (c) {
+    return { kind: 'cat', id: String(c.category_id), name: c.category_name, n: count[c.category_id] || 0 };
+  }));
+}
+function groupName(g) { return g.kind === 'favs' ? t('fav') : g.kind === 'all' ? t('all') : g.name; }
+function openLiveGroup(gi) {
+  var l = S.lv, g = l.groups[gi];
+  l.gi = gi; l.mode = 'ch'; l.q = ''; l.before = null; $('search').value = '';
+  l.list = g.kind === 'favs' ? S.favs.map(function (id) { return S.byId[id]; }).filter(Boolean)
+    : g.kind === 'all' ? S.live : S.live.filter(function (c) { return String(c.category_id) === g.id; });
+  l.title = groupName(g);
+  var p = S.playing, at = p && p.kind === 'live' ? l.list.indexOf(p.ch) : -1;
+  l.i = at >= 0 ? at : 0;
+  if (S.tab === 0) S.zone = l.list.length ? 'items' : 'groups';
+  schedulePreview();
+  render();
+}
+function isFav(c) { return S.favs.indexOf(c.stream_id) >= 0; }
+function toggleFav(c) {
+  var i = S.favs.indexOf(c.stream_id);
+  if (i >= 0) S.favs.splice(i, 1); else S.favs.push(c.stream_id);
+  store('favs', S.favs);
+  msg(i >= 0 ? t('removed') : t('added'), 1500);
+}
 function openCatchup(ch) {
-  msg('Loading catch-up…');
+  msg(t('loading'));
   var still = navToken();
   get('get_simple_data_table', { stream_id: ch.stream_id }).then(function (d) {
     if (!still()) return msg();
-    var days = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+    var days = S.lang === 'ar' ? ['أحد', 'إثنين', 'ثلاثاء', 'أربعاء', 'خميس', 'جمعة', 'سبت'] : ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
     var items = (d.epg_listings || []).filter(function (x) { return +x.has_archive === 1; }).reverse().map(function (x) {
       var st = +x.start_timestamp;
-      return { name: days[new Date(st * 1000).getDay()] + ' ' + hm(st) + '  ' + L.b64(x.title),
-        start: x.start, minutes: Math.round((+x.stop_timestamp - st) / 60), sid: ch.stream_id };
+      return { name: L.b64(x.title), when: days[new Date(st * 1000).getDay()] + ' ' + hm(st), start: x.start,
+        minutes: Math.round((+x.stop_timestamp - st) / 60), sid: ch.stream_id, ch: ch };
     });
-    if (!items.length) return msg('No catch-up for this channel', 3000);
+    if (!items.length) return msg(t('noCatchup'), 3000);
     msg();
-    T().stack.push({ kind: 'catchup', title: ch.name + ' · catch-up', items: items, i: 0 });
+    var l = S.lv;
+    l.before = { list: l.list, i: l.i, title: l.title };
+    l.mode = 'catchup'; l.list = items; l.i = 0; l.title = ch.name + ' · ' + t('catchup');
     S.zone = 'items';
     render();
-  }).catch(function (e) { msg('Catch-up failed: ' + e.message, 4000); });
+  }).catch(function (e) { msg(t('loadFail') + ': ' + e.message, 4000); });
+}
+function restoreLive() {
+  var l = S.lv, b = l.before;
+  if (!b) return;
+  l.list = b.list; l.i = b.i; l.title = b.title; l.mode = 'ch'; l.before = null; l.q = ''; $('search').value = '';
+  schedulePreview();
 }
 
-// ---------- lists ----------
-function liveGroups() {
-  return [{ name: 'Search', kind: 'search' }, { name: '★ Favorites', kind: 'favs' }, { name: 'All channels', kind: 'all' }]
-    .concat(S.liveCats.map(function (c) { return { name: c.category_name, id: c.category_id, kind: 'cat' }; }));
+// ---------- movies and series ----------
+function slim(kind, r) {
+  return (Array.isArray(r) ? r : []).map(function (x) {
+    return kind === 'vod'
+      ? { stream_id: x.stream_id, name: x.name, icon: x.stream_icon, rating: x.rating, ext: x.container_extension }
+      : { series_id: x.series_id, name: x.name, icon: x.cover, plot: x.plot, genre: x.genre, year: String(x.releaseDate || x.year || '').slice(0, 4),
+        rating: x.rating, backdrop: L.firstUrl(x.backdrop_path) };
+  });
 }
-function setList(kind, title, items, extra) {
-  var l = { kind: kind, title: title, items: items, i: 0 };
-  for (var k in (extra || {})) l[k] = extra[k];
-  T().stack = [l];
-  S.zone = items.length || l.search ? 'items' : 'groups';
-  if (l.search) focusSearch();
+function loadCats(v) {
+  v.cats = [];
+  get(v.kind === 'vod' ? 'get_vod_categories' : 'get_series_categories').then(function (r) {
+    v.cats = (Array.isArray(r) ? r : []).map(function (c) { return { id: c.category_id, name: c.category_name }; });
+    if (v.cats.length) openCat(v, 0); else render();
+  }).catch(function (e) { v.cats = null; msg(t('loadFail') + ': ' + e.message, 4000); });
+}
+var catTimer;
+function openCat(v, ci) {
+  v.ci = ci;
+  clearTimeout(catTimer);
+  catTimer = setTimeout(function () {
+    var still = navToken(), cat = v.cats[ci];
+    get(v.kind === 'vod' ? 'get_vod_streams' : 'get_series', { category_id: cat.id }).then(function (r) {
+      if (!still() || v.ci !== ci || v.q) return;
+      v.items = slim(v.kind, r); v.i = 0;
+      scheduleInfo();
+      render();
+    }).catch(function (e) { msg(t('loadFail') + ': ' + e.message, 4000); });
+  }, 350);
   render();
 }
-function openGroup(g) {
-  switch (g.kind) {
-    case 'search': $('search').value = ''; return setList('live', 'Search', [], { search: true });
-    case 'favs': return setList('live', 'Favorites', S.favs.map(function (id) { return S.byId[id]; }).filter(Boolean));
-    case 'all': return setList('live', 'All channels', S.live);
-    case 'cat': return setList('live', g.name, S.live.filter(function (c) { return String(c.category_id) === String(g.id); }));
-    case 'vod': case 'series':
-      msg('Loading…');
-      var still = navToken();
-      return get(g.kind === 'vod' ? 'get_vod_streams' : 'get_series', { category_id: g.id }).then(function (r) {
-        msg();
-        if (still()) setList(g.kind, g.name, r || []);
-      }).catch(function (e) { msg('Loading failed: ' + e.message, 4000); });
-    case 'login': return showLogin('');
-    case 'reload': return connect(S.acc);
-  }
+var infoTimer;
+function scheduleInfo() {
+  var v = V();
+  clearTimeout(infoTimer);
+  if (!v || v.kind !== 'vod' || v.eps) return;
+  var it = v.items[v.i];
+  if (!it || S.vinfo[it.stream_id]) return;
+  infoTimer = setTimeout(function () {
+    get('get_vod_info', { vod_id: it.stream_id }).then(function (d) {
+      var i = d && d.info ? d.info : {};
+      S.vinfo[it.stream_id] = { plot: i.plot || i.description || '', genre: i.genre || '', rating: i.rating || it.rating,
+        year: String(i.releasedate || i.release_date || i.year || '').slice(0, 4), runtime: L.runtime(i),
+        backdrop: L.firstUrl(i.backdrop_path) || i.cover_big || i.movie_image || '' };
+      if (V() === v && v.items[v.i] === it && !S.full) render();
+    }).catch(function () { S.vinfo[it.stream_id] = { rating: it.rating }; });
+  }, 350);
 }
-function loadCats(t, action, kind) {
-  t.groups = [];
-  get(action).then(function (r) {
-    t.groups = (r || []).map(function (c) { return { name: c.category_name, id: c.category_id, kind: kind }; });
-    render();
-  }).catch(function (e) { msg('Loading failed: ' + e.message, 4000); });
-}
-function setTab(i) {
-  S.tab = i;
-  var t = T();
-  if (!t.groups) loadCats(t, i === 1 ? 'get_vod_categories' : 'get_series_categories', i === 1 ? 'vod' : 'series');
-  render();
-}
-function openSeries(s) {
-  msg('Loading episodes…');
+function openEpisodes(v, s) {
+  msg(t('loading'));
   var still = navToken();
   get('get_series_info', { series_id: s.series_id }).then(function (d) {
-    if (!still()) return msg();
-    var eps = [], all = d.episodes || {};
+    msg();
+    if (!still()) return;
+    var all = d.episodes || {}, by = {}, seasons = [];
     Object.keys(all).forEach(function (k) {
       (all[k] || []).forEach(function (e) {
-        eps.push({ name: 'S' + e.season + ' E' + e.episode_num + '  ' + (e.title || ''), id: e.id,
-          ext: e.container_extension || 'mp4', season: +e.season, ep: +e.episode_num });
+        var sn = String(e.season || k);
+        if (!by[sn]) { by[sn] = []; seasons.push(sn); }
+        by[sn].push({ id: e.id, n: +e.episode_num || 0, name: e.title || '', ext: e.container_extension || 'mp4',
+          icon: e.info && (e.info.movie_image || e.info.cover_big) || '' });
       });
     });
-    eps.sort(function (a, b) { return a.season - b.season || a.ep - b.ep; });
-    msg();
-    if (!eps.length) return msg('No episodes', 3000);
-    T().stack.push({ kind: 'episodes', title: s.name, items: eps, i: 0 });
+    seasons.sort(function (a, b) { return a - b; });
+    seasons.forEach(function (sn) { by[sn].sort(function (a, b) { return a.n - b.n; }); });
+    if (!seasons.length) return msg(t('noEpisodes'), 3000);
+    v.eps = { series: s, seasons: seasons, by: by, si: 0, i: 0 };
     S.zone = 'items';
     render();
-  }).catch(function (e) { msg('Loading failed: ' + e.message, 4000); });
+  }).catch(function (e) { msg(t('loadFail') + ': ' + e.message, 4000); });
 }
 
-function isFav(ch) { return S.favs.indexOf(ch.stream_id) >= 0; }
-function toggleFav(ch) {
-  var i = S.favs.indexOf(ch.stream_id);
-  if (i >= 0) S.favs.splice(i, 1); else S.favs.push(ch.stream_id);
-  store('favs', S.favs);
-  msg(i >= 0 ? 'Removed from favorites' : 'Added to favorites', 1500);
+// ---------- search (inside each tab) ----------
+function onSearch(value) {
+  var q = L.norm(value);
+  if (S.tab === 0) {
+    var l = S.lv;
+    if (!q) { restoreLive(); return render(); }
+    if (!l.before) l.before = { list: l.mode === 'ch' ? l.list : l.before.list, i: l.i, title: l.title };
+    l.mode = 'ch'; l.q = value;
+    l.list = S.live.filter(function (c) { return L.norm(c.name).indexOf(q) >= 0; }).slice(0, 1000);
+    l.i = 0; l.title = t('results')(l.list.length);
+    return render();
+  }
+  var v = V();
+  if (!v) return;
+  if (!q) { if (v.before) { v.items = v.before.items; v.i = v.before.i; v.before = null; } v.q = ''; return render(); }
+  if (!v.before) v.before = { items: v.items, i: v.i };
+  v.q = value; v.eps = null;
+  var run = function () {
+    if (v.q !== value) return;
+    v.items = v.all.filter(function (x) { return L.norm(x.name).indexOf(q) >= 0; }).slice(0, 300);
+    v.i = 0;
+    scheduleInfo();
+    render();
+  };
+  if (v.all) return run();
+  msg(t('catalogue'));
+  get(v.kind === 'vod' ? 'get_vod_streams' : 'get_series').then(function (r) { msg(); v.all = slim(v.kind, r); run(); })
+    .catch(function (e) { msg(t('loadFail') + ': ' + e.message, 4000); });
 }
-
-function buttons(kind, it) {
-  if (kind === 'live') return ['Play', isFav(it) ? 'Remove favorite' : 'Add to favorites'].concat(+it.tv_archive === 1 ? ['Catch-up'] : []);
-  return [kind === 'series' ? 'Episodes' : 'Play'];
+$('search').addEventListener('input', function () { onSearch(this.value); });
+$('search').addEventListener('blur', function () { if (S.zone === 'search') { S.zone = contentZone(); render(); } });
+function contentZone() {
+  if (S.tab === 0) return S.lv.list.length ? 'items' : 'groups';
+  if (S.tab === 3) return 'set';
+  return V().items.length || V().eps ? 'items' : 'cats';
 }
-function primary(l) {
-  var it = l.items[l.i];
-  if (l.kind === 'live') return playLive(l.items, l.i);
-  if (l.kind === 'vod') return playVod(L.vodUrl(S.acc, it.stream_id, it.container_extension || 'mp4'), it.name);
-  if (l.kind === 'series') return openSeries(it);
-  if (l.kind === 'episodes') return playVod(L.episodeUrl(S.acc, it.id, it.ext), l.title + ' ' + it.name);
-  if (l.kind === 'catchup') return playVod(L.timeshiftUrl(S.acc, it.sid, it.start, it.minutes), it.name);
-}
-function press(l, b) {
-  var it = l.items[l.i];
-  if (b === 'Catch-up') return openCatchup(it);
-  if (b === 'Play' || b === 'Episodes') return primary(l);
-  toggleFav(it);
-  render();
-}
+function focusSearch() { S.zone = 'search'; render(); $('search').focus(); }
 
 // ---------- render ----------
-function rows(list, focus, active, label) {
-  if (!list.length) return '<div class="row empty">' + (list === T().groups ? 'Loading…' : 'Nothing here') + '</div>';
-  var start = L.windowStart(focus, list.length, ROWS), h = '';
-  for (var i = start; i < Math.min(list.length, start + ROWS); i++) {
-    h += '<div class="row' + (i === focus ? (active ? ' sel' : ' cur') : '') + '" dir="auto">' + esc(label(list[i])) + '</div>';
-  }
+function rows(list, focus, active, fn, max) {
+  var start = L.windowStart(focus, list.length, max), h = '';
+  for (var i = start; i < Math.min(list.length, start + max); i++) h += fn(list[i], i === focus && active, i === focus);
   return h;
 }
-function label(kind) {
-  if (kind === 'live') return function (c) { return (isFav(c) ? '★ ' : '') + (c.num ? c.num + '  ' : '') + c.name; };
-  return function (x) { return x.name; };
+function chRow(c, focus) {
+  var e = epgNow(c);
+  return '<div class="ch' + (focus ? ' focus' : '') + '"><span class="logo">' + esc(initials(c.name)) + img(c.stream_icon) + '</span>' +
+    '<span class="num">' + esc(c.num || '') + '</span><span class="meta"><span class="name" dir="auto">' + esc(c.name) + '</span>' +
+    '<span class="now">' + (e ? '<span class="bar"><i style="width:' + e.pct + '%"></i></span><span dir="auto">' + esc(e.title) + '</span>' : '') +
+    '</span></span>' + (isFav(c) ? '<span class="fav">★</span>' : '') + '</div>';
 }
-var epgTimer;
-function renderDetails() {
-  var l = cur(), h = '';
-  if (S.tab === 3) {
-    var u = S.info || {};
-    h = '<h2>Account</h2><p>User: ' + esc(u.username) + '</p><p>Status: ' + esc(u.status) + '</p><p>Expires: ' +
-      (+u.exp_date ? new Date(u.exp_date * 1000).toLocaleDateString() : 'never') + '</p><p>Connections: ' +
-      esc(u.max_connections) + '</p><p>Server: ' + esc(S.acc && S.acc.server) + '</p>';
-  } else if (l && l.items.length) {
-    var it = l.items[l.i];
-    h = '<h2 dir="auto">' + esc(it.name) + '</h2>';
-    if (l.kind === 'live') {
-      h += '<div class="epg">' + epgHtml(it) + '</div>';
-      clearTimeout(epgTimer);
-      if (!S.epg[it.stream_id]) epgTimer = setTimeout(function () { loadEpg(it).then(renderDetails); }, 400);
-    }
-    if (it.plot) h += '<p dir="auto">' + esc(it.plot) + '</p>';
-    if (it.rating) h += '<p>Rating ' + esc(it.rating) + '</p>';
-    h += buttons(l.kind, it).map(function (b, i) {
-      return '<div class="btn' + (S.zone === 'details' && S.di === i ? ' sel' : '') + '">' + b + '</div>';
-    }).join('');
+function catchRow(x, focus) {
+  return '<div class="ch' + (focus ? ' focus' : '') + '"><span class="t" dir="ltr">' + esc(x.when) + '</span><span class="meta"><span class="name" dir="auto">' +
+    esc(x.name) + '</span></span></div>';
+}
+function liveCard() {
+  var l = S.lv, c = l.mode === 'ch' ? l.list[l.i] : l.list.length && l.list[l.i].ch;
+  if (!c) return '';
+  var on = S.playing && S.playing.kind === 'live' && S.playing.ch === c && P.ok;
+  var h = '<div class="card"><div class="live' + (on ? '' : ' off') + '"><i></i>' + t('onair') + '</div><h3><span class="n">' + esc(c.num || '') +
+    '</span><span dir="auto">' + esc(c.name) + '</span></h3>' + epgBlock(c);
+  if (S.zone === 'opts') {
+    h += '<div class="opts">' + liveOpts(c).map(function (b, i) { return '<div class="btn' + (i === S.oi ? ' focus' : '') + '">' + b.label + '</div>'; }).join('') + '</div>';
   }
-  $('c2').innerHTML = h;
+  return h + '</div>';
+}
+function liveOpts(c) {
+  var o = [{ k: 'fav', label: isFav(c) ? t('delFav') : t('addFav') }];
+  if (+c.tv_archive === 1) o.push({ k: 'catchup', label: t('catchup') });
+  return o;
+}
+function renderLive() {
+  var l = S.lv, c = focusedCh();
+  var h = '<div class="col groups">' + rows(l.groups, l.gi, S.zone === 'groups', function (g, f, cur) {
+    return '<div class="row' + (f ? ' focus' : cur ? ' on' : '') + '"><span dir="auto">' + esc(groupName(g)) + '</span>' +
+      (g.n != null ? '<span class="n">' + g.n + '</span>' : '') + '</div>';
+  }, GROWS) + '</div>';
+  h += '<div class="col channels"><div class="ltitle"><span dir="auto">' + esc(l.title) + '</span>' + (l.list.length ? '<b>' + (l.i + 1) + ' / ' + l.list.length + '</b>' : '') + '</div>';
+  h += l.list.length ? rows(l.list, l.i, S.zone === 'items' || S.zone === 'opts', l.mode === 'ch' ? chRow : catchRow, ROWS) : '<div class="empty">' + t('nothing') + '</div>';
+  h += '</div>' + liveCard();
+  var waiting = c && !P.failed && (pvTimer || (S.playing && S.playing.ch === c && !P.ok));
+  if (waiting) h += '<div class="waiting"><span class="spin"></span>' + t('starting') + '</div>';
+  if (l.mode === 'ch') { var s = L.windowStart(l.i, l.list.length, ROWS); epgVisible(l.list.slice(s, s + ROWS)); }
+  return h;
+}
+function poster(x, focus) {
+  return '<div class="poster' + (focus ? ' focus' : '') + '"><b dir="auto">' + esc(x.name) + '</b>' + img(x.icon) + '</div>';
+}
+function epCard(x, focus) {
+  return '<div class="poster ep' + (focus ? ' focus' : '') + '">' + img(x.icon) + '<span class="num">' + t('ep') + x.n + '</span><b dir="auto">' + esc(x.name) + '</b></div>';
+}
+function hero(title, meta, plot, primary, second) {
+  return '<div class="hero"><h1 dir="auto">' + esc(title) + '</h1><div class="metarow">' + meta + '</div>' +
+    (plot ? '<p class="plot" dir="auto">' + esc(plot) + '</p>' : '') +
+    '<div class="btns"><span class="btn primary">' + primary + '</span>' + (second ? '<span class="btn">' + second + '</span>' : '') + '</div></div>';
+}
+function metaHtml(year, rating, genre, runtime) {
+  return (year ? '<span class="m">' + esc(year) + '</span>' : '') + (rating && +rating ? '<span class="m">' + esc((+rating).toFixed(1)) + '/10</span>' : '') +
+    (genre ? '<span dir="auto">' + esc(String(genre).split(',').slice(0, 2).join(',')) + '</span>' : '') + (runtime ? '<span class="m">' + esc(runtime) + '</span>' : '');
+}
+function renderVod() {
+  var v = V(), h = '', zi = S.zone === 'items', zc = S.zone === 'cats';
+  if (v.eps) {
+    var e = v.eps, s = e.series, list = e.by[e.seasons[e.si]], ep = list[e.i];
+    setBg(s.backdrop || s.icon || null);
+    h += hero(s.name, metaHtml(s.year, s.rating, s.genre, '') + '<span>' + t('season') + ' ' + esc(e.seasons[e.si]) + ' · ' + t('ep') + ep.n + '</span>',
+      ep.name || s.plot, '▶ ' + t('play'));
+    h += '<div class="cats">' + rows(e.seasons, e.si, zc, function (sn, f, cur) {
+      return '<span class="chip' + (f ? ' focus' : cur ? ' on' : '') + '">' + t('season') + ' ' + esc(sn) + '</span>';
+    }, CHIPS) + '</div>';
+    return h + '<div class="rail">' + rows(list, e.i, zi, epCard, 4) + '</div>';
+  }
+  var it = v.items[v.i];
+  if (it) {
+    if (v.kind === 'vod') {
+      var inf = S.vinfo[it.stream_id] || {};
+      setBg(inf.backdrop || it.icon || null);
+      h += hero(it.name, metaHtml(inf.year, inf.rating || it.rating, inf.genre, inf.runtime), inf.plot, '▶ ' + t('play'));
+    } else {
+      setBg(it.backdrop || it.icon || null);
+      h += hero(it.name, metaHtml(it.year, it.rating, it.genre, ''), it.plot, t('episodes'));
+    }
+  } else setBg(null);
+  h += '<div class="cats">' + (v.q ? '<span class="chip on">' + t('results')(v.items.length) + '</span>'
+    : !v.cats || !v.cats.length ? '<span class="chip">' + t('loading') + '</span>'
+    : rows(v.cats, v.ci, zc, function (c, f, cur) { return '<span class="chip' + (f ? ' focus' : cur ? ' on' : '') + '" dir="auto">' + esc(c.name) + '</span>'; }, CHIPS)) + '</div>';
+  h += '<div class="rail">' + (v.items.length ? rows(v.items, v.i, zi, poster, RAIL) : '') + '</div>';
+  return h;
+}
+function settingsRows() {
+  return [{ k: 'lang', label: t('language'), val: t('langName') }, { k: 'account', label: t('account') },
+    { k: 'login', label: t('changeLogin') }, { k: 'reload', label: t('reload') }];
+}
+function renderSettings() {
+  var u = S.info || {};
+  var h = '<div class="col groups" style="width:520px">' + rows(settingsRows(), S.si, S.zone === 'set', function (r, f) {
+    return '<div class="row' + (f ? ' focus' : '') + '"><span>' + r.label + '</span>' + (r.val ? '<span class="n">' + r.val + '</span>' : '') + '</div>';
+  }, 8) + '</div>';
+  return h + '<div class="card top"><h3>' + t('account') + '</h3>' +
+    '<p>' + t('user') + ': <span dir="ltr">' + esc(u.username) + '</span></p><p>' + t('status') + ': ' + esc(u.status) + '</p>' +
+    '<p>' + t('expires') + ': <span dir="ltr">' + (+u.exp_date ? new Date(u.exp_date * 1000).toLocaleDateString() : t('never')) + '</span></p>' +
+    '<p>' + t('connections') + ': ' + esc(u.max_connections) + '</p><p>' + t('server') + ': <span dir="ltr">' + esc(S.acc && S.acc.server) + '</span></p></div>';
+}
+function hintsHtml() {
+  var key = function (k, label) { return '<span><span class="key">' + k + '</span>' + label + '</span>'; };
+  var fwd = S.lang === 'ar' ? '◀' : '▶';
+  if (S.tab === 0) return S.lv.mode === 'catchup' ? key('OK', t('play')) + key('↩', t('back'))
+    : key('OK', t('full')) + key(fwd, t('options')) + key('CH', t('page'));
+  if (S.tab === 3) return key('OK', t('select'));
+  var v = V();
+  if (v.eps) return key('OK', t('play')) + key('↩', t('back'));
+  return key('OK', v.kind === 'vod' ? t('play') : t('episodes')) + key('▲', t('categories'));
 }
 function render() {
-  var t = T(), l = cur();
-  $('tabs').innerHTML = TABS.map(function (n, i) {
-    return '<span class="tab' + (i === S.tab ? (S.zone === 'tabs' ? ' sel' : ' cur') : '') + '">' + n + '</span>';
+  if (S.zone === 'login' || !S.live) return;
+  $('tabs').innerHTML = TABS.map(function (k, i) {
+    return '<span class="tab' + (i === S.tab ? ' on' : '') + (S.zone === 'tabs' && S.ti === i ? ' cur' : '') + '">' + t(k) + '</span>';
   }).join('');
-  $('c0').innerHTML = rows(t.groups || [], t.gi, S.zone === 'groups', function (g) { return g.name; });
-  $('c1h').textContent = l ? l.title + (l.items.length ? '  ·  ' + (l.i + 1) + ' / ' + l.items.length : '') : '';
-  $('search').style.display = l && l.search ? '' : 'none';
-  $('c1l').innerHTML = l ? rows(l.items, l.i, S.zone === 'items', label(l.kind)) : '';
-  renderDetails();
+  var sb = $('sbox');
+  sb.style.visibility = S.tab === 3 ? 'hidden' : '';
+  sb.className = (S.zone === 'tabs' && S.ti === 4 ? 'cur' : '') + (S.zone === 'search' ? ' active' : '');
+  $('search').placeholder = t(['sLive', 'sMovies', 'sSeries'][S.tab] || 'sLive');
+  if (S.tab === 0) { $('bg').className = 'clear'; $('scrim').className = 'live'; $('screen').innerHTML = renderLive(); }
+  else if (S.tab === 3) { $('bg').className = ''; setBg(null); $('scrim').className = 'plain'; $('screen').innerHTML = renderSettings(); }
+  else { $('bg').className = ''; $('scrim').className = 'hero'; $('screen').innerHTML = renderVod(); }
+  $('hints').innerHTML = hintsHtml();
+}
+setInterval(function () { $('clock').textContent = hm(Date.now() / 1000); }, 10000);
+$('clock').textContent = hm(Date.now() / 1000);
+
+// ---------- language ----------
+function applyLang() {
+  document.documentElement.dir = S.lang === 'ar' ? 'rtl' : 'ltr';
+  document.documentElement.lang = S.lang;
+  Array.prototype.forEach.call(document.querySelectorAll('[data-t]'), function (el) { el.textContent = t(el.getAttribute('data-t')); });
+  Array.prototype.forEach.call(document.querySelectorAll('#lng span'), function (el) { el.classList.toggle('on', el.getAttribute('data-l') === S.lang); });
+}
+function setLang(l) {
+  S.lang = l; store('lang', l);
+  applyLang();
+  if (S.zone === 'login') loginRender(); else render();
 }
 
-// ---------- search ----------
-function focusSearch() { S.zone = 'search'; render(); $('search').focus(); }
-$('search').addEventListener('blur', function () {
-  if (S.zone === 'search') { S.zone = cur().items.length ? 'items' : 'groups'; render(); }
-});
-$('search').addEventListener('input', function () {
-  var q = this.value.trim().toLowerCase(), l = cur();
-  l.items = q.length < 2 ? [] : S.live.filter(function (c) { return String(c.name).toLowerCase().indexOf(q) >= 0; }).slice(0, 1000);
-  l.i = 0;
-  render();
-});
-
 // ---------- login ----------
-var LOGIN = ['srv', 'usr', 'pwd', 'go'];
+var LOGIN = ['lng', 'srv', 'usr', 'pwd', 'go'];
 function showLogin(err, typed) {
-  P.stop();
+  stopLive(); P.stop(); S.playing = null; S.full = false;
   document.body.className = '';
   $('ui').classList.add('hidden');
+  $('bg').className = ''; setBg(null); $('scrim').className = 'plain';
   $('login').classList.remove('hidden');
   var a = typed || S.acc || store('acc') || {};
   $('srv').value = a.server || '';
@@ -436,128 +672,199 @@ function showLogin(err, typed) {
   $('pwd').value = a.pass || '';
   $('lerr').textContent = err || '';
   S.zone = 'login';
-  S.li = a.server ? 3 : 0;
+  S.li = a.server ? 4 : 1;
   loginRender();
 }
 function loginRender() {
-  LOGIN.forEach(function (id, i) { $(id).classList.toggle('sel', i === S.li); });
+  LOGIN.forEach(function (id, i) { $(id).classList.toggle('focus', i === S.li); });
 }
 function submitLogin() {
   var acc = { server: L.normServer($('srv').value), user: $('usr').value.trim(), pass: $('pwd').value };
-  if (!$('srv').value.trim() || !acc.user || !acc.pass) { $('lerr').textContent = 'Fill in all three fields.'; return; }
+  if (!$('srv').value.trim() || !acc.user || !acc.pass) { $('lerr').textContent = t('fill'); return; }
   connect(acc);
 }
 function loginKey(k) {
   if (k === 'UP') S.li = Math.max(0, S.li - 1);
-  else if (k === 'DOWN') S.li = Math.min(3, S.li + 1);
-  else if (k === 'OK') { if (S.li === 3) return submitLogin(); $(LOGIN[S.li]).focus(); }
-  else if (k === 'BACK') { if (S.live.length) { $('login').classList.add('hidden'); $('ui').classList.remove('hidden'); S.zone = 'groups'; render(); } else exitApp(); }
+  else if (k === 'DOWN') S.li = Math.min(4, S.li + 1);
+  else if (S.li === 0 && (k === 'LEFT' || k === 'RIGHT' || k === 'OK')) return setLang(S.lang === 'ar' ? 'en' : 'ar');
+  else if (k === 'OK') { if (S.li === 4) return submitLogin(); $(LOGIN[S.li]).focus(); }
+  else if (k === 'BACK') {
+    if (S.live.length) { $('login').classList.add('hidden'); $('ui').classList.remove('hidden'); S.zone = 'tabs'; S.ti = S.tab; return render(); }
+    return exitApp();
+  }
   loginRender();
 }
 
 function connect(acc) {
   $('lerr').textContent = '';
-  msg('Connecting…');
+  msg(t('loading'));
   return get('', {}, acc).then(function (d) {
-    if (!d || !d.user_info || String(d.user_info.auth) !== '1') throw new Error('wrong username or password');
+    if (!d || !d.user_info || String(d.user_info.auth) !== '1') throw new Error(t('wrongLogin'));
     S.acc = acc;
     S.info = d.user_info;
     var f = S.info.allowed_output_formats || [];
     S.ext = !TV || !f.length || f.indexOf('m3u8') >= 0 ? 'm3u8' : 'ts';
     store('acc', acc);
-    msg('Loading channels…');
     return Promise.all([get('get_live_categories'), get('get_live_streams')]);
   }).then(function (r) {
-    S.liveCats = r[0] || [];
-    S.live = r[1] || [];
+    S.liveCats = Array.isArray(r[0]) ? r[0] : [];
+    S.live = Array.isArray(r[1]) ? r[1] : [];
     S.byId = {}; S.byNum = {};
     S.live.forEach(function (c) { S.byId[c.stream_id] = c; if (c.num) S.byNum[+c.num] = c; });
-    S.t = [{ groups: liveGroups(), gi: 2, stack: [] }, { groups: null, gi: 0, stack: [] }, { groups: null, gi: 0, stack: [] },
-      { groups: [{ name: 'Account', kind: 'account' }, { name: 'Change login', kind: 'login' }, { name: 'Reload lists', kind: 'reload' }], gi: 0, stack: [] }];
+    S.vd = [mkV('vod'), mkV('series')]; S.vinfo = {}; S.epg = {};
+    S.lv.groups = liveGroups();
     $('login').classList.add('hidden');
     $('ui').classList.remove('hidden');
     msg();
     S.tab = 0;
-    setList('live', 'All channels', S.live);
+    S.zone = 'items';
+    openLiveGroup(1);
     var last = S.live.indexOf(S.byId[store('last')]);
-    if (last >= 0) { cur().i = last; render(); }
+    if (last >= 0) { S.lv.i = last; schedulePreview(); render(); }
   }).catch(function (e) {
     msg();
-    showLogin('Could not connect: ' + e.message, acc);
+    showLogin(t('connectFail') + ': ' + e.message, acc);
   });
 }
 
-// ---------- main key handler ----------
+// ---------- keys per screen ----------
 var backAt = 0;
 function exitApp() {
   if (Date.now() - backAt < 2000) { if (TV) tizen.application.getCurrentApplication().exit(); return; }
   backAt = Date.now();
-  msg('Press Back again to exit', 2000);
+  msg(t('exit'), 2000);
 }
-
-function uiKey(k) {
-  var t = T(), l = cur();
-  if (S.zone === 'tabs') {
-    if (k === 'LEFT' || k === 'RIGHT') return setTab((S.tab + (k === 'LEFT' ? 3 : 1)) % 4);
-    if (k === 'DOWN' || k === 'OK') S.zone = 'groups';
-    if (k === 'BACK') return exitApp();
-  } else if (S.zone === 'groups') {
-    if (k === 'UP') { if (t.gi > 0) t.gi--; else S.zone = 'tabs'; }
-    if (k === 'DOWN') t.gi = Math.min(t.gi + 1, (t.groups || []).length - 1);
-    if ((k === 'OK' || k === 'RIGHT') && t.groups && t.groups.length) {
-      if (l && k === 'RIGHT' && l.items.length) S.zone = 'items';
-      else return openGroup(t.groups[t.gi]);
-    }
-    if (k === 'BACK') return exitApp();
+function enterTab(i) {
+  if (i !== S.tab) {
+    if (S.tab === 0) stopLive();
+    S.tab = i;
+    $('search').value = i === 0 ? S.lv.q : i === 3 ? '' : V().q;
+    if (i === 1 || i === 2) { var v = V(); if (!v.cats) loadCats(v); else scheduleInfo(); }
+  }
+  S.zone = contentZone();
+  schedulePreview();
+  render();
+}
+function tabsKey(k) {
+  var max = S.tab === 3 ? 3 : 4;
+  if (k === 'LEFT') S.ti = Math.max(0, S.ti - 1);
+  if (k === 'RIGHT') S.ti = Math.min(max, S.ti + 1);
+  if (k === 'OK' || k === 'DOWN') return S.ti === 4 && k === 'OK' ? focusSearch() : enterTab(S.ti === 4 ? S.tab : S.ti);
+  if (k === 'BACK') return exitApp();
+  render();
+}
+function toTabs() { S.zone = 'tabs'; S.ti = S.tab; render(); }
+function liveKey(k) {
+  var l = S.lv, n = l.list.length;
+  if (S.zone === 'groups') {
+    if (k === 'UP') { if (l.gi > 0) l.gi--; else return toTabs(); }
+    if (k === 'DOWN') l.gi = Math.min(l.gi + 1, l.groups.length - 1);
+    if (k === 'OK' || k === 'RIGHT') return openLiveGroup(l.gi);
+    if (k === 'BACK') return toTabs();
   } else if (S.zone === 'items') {
-    var n = l.items.length;
-    if (k === 'UP') { if (l.i > 0) l.i--; else if (l.search) return focusSearch(); }
+    if (k === 'UP') { if (l.i > 0) l.i--; else return toTabs(); }
     if (k === 'DOWN') l.i = Math.min(l.i + 1, n - 1);
     if (k === 'CHUP') l.i = Math.max(0, l.i - ROWS);
     if (k === 'CHDN') l.i = Math.min(n - 1, l.i + ROWS);
     if (k === 'LEFT') S.zone = 'groups';
-    if (k === 'RIGHT') { S.zone = 'details'; S.di = 0; }
-    if (k === 'OK') return primary(l);
-    if (k === 'BACK') { if (t.stack.length > 1) t.stack.pop(); else S.zone = 'groups'; }
-  } else if (S.zone === 'details') {
-    var bs = buttons(l.kind, l.items[l.i]);
-    if (k === 'UP') S.di = Math.max(0, S.di - 1);
-    if (k === 'DOWN') S.di = Math.min(bs.length - 1, S.di + 1);
+    if (k === 'RIGHT' && l.mode === 'ch') { S.zone = 'opts'; S.oi = 0; }
+    if (k === 'OK') {
+      if (l.mode === 'ch') return goFull();
+      var x = l.list[l.i];
+      return playVod(L.timeshiftUrl(S.acc, x.sid, x.start, x.minutes), x.ch.name + ' · ' + x.name);
+    }
+    if (k === 'BACK') { if (l.before) restoreLive(); else S.zone = 'groups'; }
+    schedulePreview();
+  } else if (S.zone === 'opts') {
+    var c = focusedCh(), o = liveOpts(c);
+    if (k === 'UP') S.oi = Math.max(0, S.oi - 1);
+    if (k === 'DOWN') S.oi = Math.min(o.length - 1, S.oi + 1);
     if (k === 'LEFT' || k === 'BACK') S.zone = 'items';
-    if (k === 'OK') return press(l, bs[S.di]);
+    if (k === 'OK') { if (o[S.oi].k === 'catchup') return openCatchup(c); toggleFav(c); }
   }
   render();
 }
-
+function vodKey(k) {
+  var v = V(), e = v.eps;
+  if (S.zone === 'cats') {
+    if (k === 'LEFT' || k === 'RIGHT') {
+      var d = k === 'RIGHT' ? 1 : -1;
+      if (e) { e.si = Math.max(0, Math.min(e.seasons.length - 1, e.si + d)); e.i = 0; }
+      else if (!v.q && v.cats && v.cats.length) return openCat(v, Math.max(0, Math.min(v.cats.length - 1, v.ci + d)));
+    }
+    if ((k === 'DOWN' || k === 'OK') && (e || v.items.length)) S.zone = 'items';
+    if (k === 'UP') return toTabs();
+    if (k === 'BACK') { if (e) { v.eps = null; S.zone = 'items'; } else if (v.q) { $('search').value = ''; onSearch(''); } else return toTabs(); }
+  } else if (S.zone === 'items') {
+    var list = e ? e.by[e.seasons[e.si]] : v.items, idx = e ? e.i : v.i, n = list.length;
+    if (k === 'LEFT') idx = Math.max(0, idx - 1);
+    if (k === 'RIGHT') idx = Math.min(n - 1, idx + 1);
+    if (k === 'CHUP') idx = Math.max(0, idx - RAIL);
+    if (k === 'CHDN') idx = Math.min(n - 1, idx + RAIL);
+    if (e) e.i = idx; else { v.i = idx; scheduleInfo(); }
+    if (k === 'UP') S.zone = 'cats';
+    if (k === 'OK') {
+      var it = list[idx];
+      if (e) return playVod(L.episodeUrl(S.acc, it.id, it.ext), e.series.name + ' · ' + t('season') + ' ' + e.seasons[e.si] + ' ' + t('ep') + it.n);
+      if (v.kind === 'vod') return playVod(L.vodUrl(S.acc, it.stream_id, it.ext || 'mp4'), it.name);
+      return openEpisodes(v, it);
+    }
+    if (k === 'BACK') { if (e) v.eps = null; else if (v.q) { $('search').value = ''; return onSearch(''); } else S.zone = 'cats'; }
+  }
+  render();
+}
+function setKey(k) {
+  var r = settingsRows();
+  if (k === 'UP') { if (S.si > 0) S.si--; else return toTabs(); }
+  if (k === 'DOWN') S.si = Math.min(r.length - 1, S.si + 1);
+  if (k === 'BACK') return toTabs();
+  if (k === 'OK') {
+    var a = r[S.si].k;
+    if (a === 'lang') return setLang(S.lang === 'ar' ? 'en' : 'ar');
+    if (a === 'login') return showLogin('');
+    if (a === 'reload') return connect(S.acc);
+  }
+  render();
+}
+function uiKey(k) {
+  if (S.lang === 'ar' && (k === 'LEFT' || k === 'RIGHT')) k = k === 'LEFT' ? 'RIGHT' : 'LEFT';  // mirror navigation, not seeking
+  if (S.zone === 'tabs') return tabsKey(k);
+  if (S.tab === 0) return liveKey(k);
+  if (S.tab === 3) return setKey(k);
+  return vodKey(k);
+}
 function playerKey(k) {
-  var live = S.play.kind === 'live';
-  if (k === 'BACK' || k === 'STOP') return leavePlayer();
-  if (live) {
+  if (S.playing && S.playing.kind === 'live') {
+    if (k === 'BACK') return leaveFull();
     if (k === 'CHUP' || k === 'UP') return zap(1);
     if (k === 'CHDN' || k === 'DOWN') return zap(-1);
-    if (k === 'OK' || k === 'INFO') return banner();
+    if (k === 'OK' || k === 'INFO') return osd();
     return;
   }
+  if (k === 'BACK' || k === 'STOP') return stopVod();
   if (k === 'OK' || k === 'PLAYPAUSE' || k === 'PLAY' || k === 'PAUSE') P.toggle();
   if (k === 'LEFT' || k === 'RW') P.seek(-30000);
   if (k === 'RIGHT' || k === 'FF') P.seek(30000);
-  setTimeout(banner, 300);
+  setTimeout(osd, 300);
 }
-
 // Keys while an <input> has focus: only leave it on Enter/Done/Cancel/Up/Down/Esc/Back, let typing through.
 function inputKey(e, el) {
   var c = e.keyCode, next = c === 13 || c === 65376 || c === 40, prev = c === 38;
   if (!(next || prev || c === 65385 || c === 27 || c === 10009)) return false;
-  if (S.zone === 'search') S.zone = cur().items.length && !prev ? 'items' : 'groups';
-  if (S.zone === 'login') {
-    if (next) S.li = Math.min(3, S.li + 1);
+  if (el.id === 'search') {
+    var has = S.tab === 0 ? S.lv.list.length : V().items.length;
+    S.zone = next && has ? 'items' : prev ? 'tabs' : contentZone();
+    S.ti = S.tab === 3 ? S.tab : 4;
+    el.blur();
+    render();
+  } else {
+    if (next) S.li = Math.min(4, S.li + 1);
     if (prev) S.li = Math.max(0, S.li - 1);
+    el.blur();
+    loginRender();
   }
-  el.blur();
-  if (S.zone === 'login') loginRender(); else render();
   return true;
 }
-
 document.addEventListener('keydown', function (e) {
   var el = document.activeElement;
   if (el && el.tagName === 'INPUT') { if (inputKey(e, el)) e.preventDefault(); return; }
@@ -566,7 +873,7 @@ document.addEventListener('keydown', function (e) {
   e.preventDefault();
   if (k.charAt(0) === 'N' && S.zone !== 'login' && S.live.length) return digit(+k.slice(1));
   if (S.zone === 'login') return loginKey(k);
-  if (S.zone === 'player') return playerKey(k);
+  if (S.full) return playerKey(k);
   uiKey(k);
 });
 
@@ -574,11 +881,13 @@ document.addEventListener('keydown', function (e) {
 // Keep only this device's player. On the TV a leftover <video> is an opaque black layer over the AVPlay picture.
 $(TV ? 'vid' : 'av').remove();
 if (!TV) {
-  // browser dev mode: scale the 1920x1080 layout to the window, load hls.js
+  // browser dev mode: dark page behind the video element, scale the 1920x1080 layout to the window, load hls.js
+  document.documentElement.classList.add('web');
   var fit = function () { document.documentElement.style.zoom = Math.min(innerWidth / 1920, innerHeight / 1080); };
   fit(); addEventListener('resize', fit);
   var s = document.createElement('script');
   s.src = 'https://cdn.jsdelivr.net/npm/hls.js@1.5.20/dist/hls.min.js';
   document.head.appendChild(s);
 }
+applyLang();
 if (store('acc')) connect(store('acc')); else showLogin('');
