@@ -3,7 +3,7 @@
 // Never put a stream/API URL in a message, log or the DOM: it carries the password. (Logo/poster URLs are provider art.)
 'use strict';
 var TV = typeof webapis !== 'undefined' && !!webapis.avplay;
-var ROWS = 8, GROWS = 11, COLS = 7, EPCOLS = 4, GRID_ROWS = 2, CHIPS = 8, PREVIEW_MS = 1000;
+var ROWS = 8, GROWS = 11, COLS = 9, EPCOLS = 5, GRID_ROWS = 2, CHIPS = 8, PREVIEW_MS = 1000;
 var TABS = ['live', 'movies', 'series', 'settings'];
 var $ = function (id) { return document.getElementById(id); };
 var esc = function (s) {
