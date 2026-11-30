@@ -64,7 +64,8 @@ var S = { acc: null, info: null, ext: 'm3u8', lang: store('lang') === 'ar' ? 'ar
   playing: null, full: false, epg: {}, vinfo: {}, bgUrl: null, resume: null, numBuf: '' };
 var V = function () { return S.vd[S.tab - 1]; };
 var G_RECENT = 0, G_ALL = 2, MAX_RECENT = 20;
-var REC = { live: store('recent_live') || [], vod: store('recent_vod') || [], series: store('recent_series') || [] };
+var REC = { live: store('recent_live') || [], vod: store('recent_vod') || [], series: store('recent_series') || [],
+  eps: store('recent_eps') || [] };  // every episode's own resume point, so moving between episodes never loses one
 function recLive(c) { REC.live = L.mru(REC.live, c.stream_id, null, MAX_RECENT); store('recent_live', REC.live); }
 // rec = { type: 'vod', item } or { type: 'ep', series, ep, season }; pos/dur in ms
 function recVod(rec, pos, dur) {
@@ -79,6 +80,8 @@ function recVod(rec, pos, dur) {
       rating: s.rating, backdrop: s.backdrop, ep: { id: e.id, n: e.n, name: e.name, ext: e.ext, icon: e.icon, season: rec.season, pos: pos, dur: dur } },
       function (x) { return x.series_id; }, MAX_RECENT);
     store('recent_series', REC.series);
+    REC.eps = L.mru(REC.eps, { id: String(e.id), pos: pos, dur: dur }, function (x) { return x.id; }, 400);
+    store('recent_eps', REC.eps);
   }
 }
 function findRec(list, key, id) { for (var i = 0; i < list.length; i++) if (String(list[i][key]) === String(id)) return list[i]; return null; }
@@ -322,6 +325,10 @@ function playVod(url, title, startMs, rec) {
   document.body.classList.add('full');
   osd();
 }
+function epResume(e, it) {
+  var lr = findRec(REC.series, 'series_id', e.series.series_id);
+  return L.resumeFor(REC.eps, it.id) || (lr && lr.ep && String(lr.ep.id) === String(it.id) ? L.resumeAt(lr.ep.pos, lr.ep.dur) : 0);
+}
 function playEpisode(e, season, it, at) {
   var si = e.seasons.indexOf(season);
   if (si >= 0) { e.si = si; e.i = Math.max(0, e.by[season].indexOf(it)); }
@@ -334,7 +341,7 @@ function stopVod(ended) {
   if (ended && p && p.rec) {
     recVod(p.rec, 0, 0);  // finished: next time starts over
     var r = p.rec, nx = r.type === 'ep' && r.eps ? L.nextEpisode(r.eps.by, r.eps.seasons, r.season, r.ep.id) : null;
-    if (nx) return playEpisode(r.eps, nx.season, nx.ep, 0);
+    if (nx) return playEpisode(r.eps, nx.season, nx.ep, epResume(r.eps, nx.ep));
   } else savePos();
   P.stop();
   S.playing = null;
@@ -418,7 +425,7 @@ function act(a, auto) {
   else if (p.kind === 'live') return zap(a === 'next' ? 1 : -1);
   else {
     var r = p.rec, e = r.eps, nx = (a === 'next' ? L.nextEpisode : L.prevEpisode)(e.by, e.seasons, r.season, r.ep.id);
-    if (nx) { savePos(); return playEpisode(e, nx.season, nx.ep, 0); }
+    if (nx) { savePos(); return playEpisode(e, nx.season, nx.ep, epResume(e, nx.ep)); }
   }
   showBar(null, auto);
   setTimeout(function () { if (S.playing === p && barShown()) showBar(null, auto); }, 400);  // the play/pause icon and time settle
@@ -818,9 +825,9 @@ function poster(x, focus) {
   return '<div class="poster' + (focus ? ' focus' : '') + '"><b dir="auto">' + esc(x.name) + '</b>' + img(x.icon) + pbar(r && (r.ep || r)) + '</div>';
 }
 function epCard(x, focus) {
-  var r = V().eps && findRec(REC.series, 'series_id', V().eps.series.series_id);
+  var r = V().eps && findRec(REC.series, 'series_id', V().eps.series.series_id), own = findRec(REC.eps, 'id', x.id);
   return '<div class="poster ep' + (focus ? ' focus' : '') + '">' + img(x.icon) + '<span class="num">' + t('ep') + x.n + '</span><b dir="auto">' + esc(x.name) + '</b>' +
-    pbar(r && r.ep && String(r.ep.id) === String(x.id) ? r.ep : null) + '</div>';
+    pbar(own || (r && r.ep && String(r.ep.id) === String(x.id) ? r.ep : null)) + '</div>';
 }
 function hero(title, meta, plot) {
   return '<div class="hero"><h1 dir="auto">' + esc(title) + '</h1><div class="metarow">' + meta + '</div>' +
@@ -1116,10 +1123,7 @@ function vodKey(k) {
     if (e) e.i = idx; else { v.i = idx; scheduleInfo(); }
     if (k === 'OK') {
       var it = list[idx];
-      if (e) {
-        var lr = findRec(REC.series, 'series_id', e.series.series_id), at = lr && lr.ep && String(lr.ep.id) === String(it.id) ? L.resumeAt(lr.ep.pos, lr.ep.dur) : 0;
-        return playEpisode(e, e.seasons[e.si], it, at);
-      }
+      if (e) return playEpisode(e, e.seasons[e.si], it, epResume(e, it));
       if (v.kind === 'vod') {
         var mr = findRec(REC.vod, 'stream_id', it.stream_id);
         return playVod(L.vodUrl(S.acc, it.stream_id, it.ext || 'mp4'), it.name, mr ? L.resumeAt(mr.pos, mr.dur) : 0, { type: 'vod', item: it });

@@ -85,4 +85,10 @@ assert.deepStrictEqual(L.prevEpisode(by, ['1', '2'], '1', 'b'), { season: '1', e
 assert.deepStrictEqual(L.prevEpisode(by, ['1', '2'], '2', 'c'), { season: '1', ep: { id: 'b' } });
 assert.strictEqual(L.prevEpisode(by, ['1', '2'], '1', 'a'), null);
 
+// per-episode resume point from the saved list (ids may be numbers or strings)
+assert.strictEqual(L.resumeFor([{ id: '7', pos: 50000, dur: 100000 }], 7), 50000);
+assert.strictEqual(L.resumeFor([{ id: '7', pos: 99000, dur: 100000 }], '7'), 0);
+assert.strictEqual(L.resumeFor([], 7), 0);
+assert.strictEqual(L.resumeFor(null, 7), 0);
+
 console.log('ok');

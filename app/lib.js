@@ -116,7 +116,13 @@ var L = (function () {
     return pl && pl.length ? { season: ps, ep: pl[pl.length - 1] } : null;
   }
 
-  return { langName: langName, trackLang: trackLang, nextEpisode: nextEpisode, prevEpisode: prevEpisode, mru: mru, resumeAt: resumeAt, normServer: normServer, b64: b64, apiUrl: apiUrl, liveUrl: liveUrl, vodUrl: vodUrl,
+  // Resume point (ms) for `id` in a saved list of { id, pos, dur }.
+  function resumeFor(list, id) {
+    for (var i = 0; list && i < list.length; i++) if (String(list[i].id) === String(id)) return resumeAt(list[i].pos, list[i].dur);
+    return 0;
+  }
+
+  return { resumeFor: resumeFor, langName: langName, trackLang: trackLang, nextEpisode: nextEpisode, prevEpisode: prevEpisode, mru: mru, resumeAt: resumeAt, normServer: normServer, b64: b64, apiUrl: apiUrl, liveUrl: liveUrl, vodUrl: vodUrl,
     episodeUrl: episodeUrl, timeshiftUrl: timeshiftUrl, windowStart: windowStart,
     norm: norm, progress: progress, runtime: runtime, firstUrl: firstUrl };
 })();
