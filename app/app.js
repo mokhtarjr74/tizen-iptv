@@ -238,12 +238,10 @@ var P = {
     if (TV) { var av = webapis.avplay; if (av.getState() === 'PLAYING') av.pause(); else av.play(); }
     else { var v = $('vid'); if (v.paused) v.play(); else v.pause(); }
   },
+  // relative jumps go through seekTo: on the TV, jumpBackward is ignored for HLS while seekTo works
   seek: function (ms) {
-    try {
-      if (!TV) $('vid').currentTime += ms / 1000;
-      else if (ms > 0) webapis.avplay.jumpForward(ms);
-      else webapis.avplay.jumpBackward(-ms);
-    } catch (e) { msg(t('cantSeek'), 2000); }
+    var d = P.dur();
+    P.seekTo(Math.max(0, d ? Math.min(d - 1000, P.pos() + ms) : P.pos() + ms));
   },
   paused: function () { try { return TV ? webapis.avplay.getState() === 'PAUSED' : $('vid').paused; } catch (e) { return false; } },
   seekTo: function (ms) {
