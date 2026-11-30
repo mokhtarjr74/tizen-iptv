@@ -37,8 +37,9 @@ The menus switch between English and Arabic in **Settings → Language**, or on 
 | Anywhere | 0 alone | back to the channel you watched before |
 | Full-screen live | Back | back to the list, keeps playing |
 | Movies, Series | ▲ ▼ ◀ ▶ | move in the poster grid (2 rows of 9, episodes 2 rows of 5). ▲ from the top row goes to the categories |
-| Movie, episode | ⏯, ◀ ▶ or ⏪ ⏩ | play or pause, jump 30 s |
-| Movie, episode | OK or ▼ | controls: seek bar, −30 s, play/pause, +30 s, stop, previous/next episode, audio and subtitles. ◀ ▶ choose, OK presses, ▲ goes to the seek bar, Back hides them |
+| Movie, episode | ⏯ | play or pause |
+| Movie, episode | ◀ ▶ or ⏪ ⏩ | skip 15 s. Presses add up (15 s each, 30 s from the 5th, 1 min from the 9th) and holding the key does the same; the seek bar shows where you will land, and the film jumps once you stop pressing. Back before that cancels |
+| Movie, episode | OK or ▼ | controls: seek bar, −15 s, play/pause, +15 s, stop, previous/next episode, audio and subtitles. ◀ ▶ choose, OK presses, ▲ goes to the seek bar, Back hides them |
 | Top bar | Back | press it twice to exit |
 
 **Recently watched** comes first in Live, Movies and Series, and each tab opens on it once it has something in it. It keeps the last 20 of each. Movies and episodes resume where you stopped, shown by a bar on the poster. Anything watched past 95 % starts over next time. A live channel only counts once you watch it full screen, so passing previews don't fill the list. All of this is saved only on the TV.

@@ -91,4 +91,17 @@ assert.strictEqual(L.resumeFor([{ id: '7', pos: 99000, dur: 100000 }], '7'), 0);
 assert.strictEqual(L.resumeFor([], 7), 0);
 assert.strictEqual(L.resumeFor(null, 7), 0);
 
+// skipping: 15 s per press, more as presses pile up (taps or a held key)
+assert.strictEqual(L.skipStep(1), 15000);
+assert.strictEqual(L.skipStep(4), 15000);
+assert.strictEqual(L.skipStep(5), 30000);
+assert.strictEqual(L.skipStep(8), 30000);
+assert.strictEqual(L.skipStep(9), 60000);
+assert.strictEqual(L.skipStep(40), 60000);
+// a skip target stays inside the film, short of the last 5 s
+assert.strictEqual(L.clampSeek(-5000, 100000), 0);
+assert.strictEqual(L.clampSeek(200000, 100000), 95000);
+assert.strictEqual(L.clampSeek(50000, 100000), 50000);
+assert.strictEqual(L.clampSeek(50000, 0), 50000);
+
 console.log('ok');

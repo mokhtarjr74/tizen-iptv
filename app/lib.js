@@ -122,7 +122,12 @@ var L = (function () {
     return 0;
   }
 
-  return { resumeFor: resumeFor, langName: langName, trackLang: trackLang, nextEpisode: nextEpisode, prevEpisode: prevEpisode, mru: mru, resumeAt: resumeAt, normServer: normServer, b64: b64, apiUrl: apiUrl, liveUrl: liveUrl, vodUrl: vodUrl,
+  // ms added by the n-th press of a skip burst: 15 s, then 30 s from the 5th, then 1 min from the 9th
+  function skipStep(n) { return n <= 4 ? 15000 : n <= 8 ? 30000 : 60000; }
+  // keep a seek target inside the film and short of its last 5 s (duration unknown: only the start bound)
+  function clampSeek(ms, dur) { return Math.max(0, dur > 0 ? Math.min(dur - 5000, ms) : ms); }
+
+  return { skipStep: skipStep, clampSeek: clampSeek, resumeFor: resumeFor, langName: langName, trackLang: trackLang, nextEpisode: nextEpisode, prevEpisode: prevEpisode, mru: mru, resumeAt: resumeAt, normServer: normServer, b64: b64, apiUrl: apiUrl, liveUrl: liveUrl, vodUrl: vodUrl,
     episodeUrl: episodeUrl, timeshiftUrl: timeshiftUrl, windowStart: windowStart,
     norm: norm, progress: progress, runtime: runtime, firstUrl: firstUrl };
 })();

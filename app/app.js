@@ -61,7 +61,7 @@ var S = { acc: null, info: null, ext: 'm3u8', lang: store('lang') === 'ar' ? 'ar
   tab: 0, ti: 0, zone: 'login', li: 1, oi: 0, si: 0, nav: 0,
   lv: { groups: [], gi: 2, list: [], i: 0, title: '', mode: 'ch', q: '', before: null },
   vd: [mkV('vod'), mkV('series')],
-  playing: null, full: false, epg: {}, vinfo: {}, bgUrl: null, resume: null, numBuf: '' };
+  playing: null, skip: null, full: false, epg: {}, vinfo: {}, bgUrl: null, resume: null, numBuf: '' };
 var V = function () { return S.vd[S.tab - 1]; };
 var G_RECENT = 0, G_ALL = 2, MAX_RECENT = 20;
 var REC = { live: store('recent_live') || [], vod: store('recent_vod') || [], series: store('recent_series') || [],
@@ -226,6 +226,7 @@ var P = {
   },
   stop: function () {
     clearTimeout(P.timer);
+    cancelSkip();
     showSub('');
     if (!P.url) return;
     P.url = null; P.ok = false;
@@ -240,11 +241,6 @@ var P = {
   toggle: function () {
     if (TV) { var av = webapis.avplay; if (av.getState() === 'PLAYING') av.pause(); else av.play(); }
     else { var v = $('vid'); if (v.paused) v.play(); else v.pause(); }
-  },
-  // relative jumps go through seekTo: on the TV, jumpBackward is ignored for HLS while seekTo works
-  seek: function (ms) {
-    var d = P.dur();
-    P.seekTo(Math.max(0, d ? Math.min(d - 1000, P.pos() + ms) : P.pos() + ms));
   },
   paused: function () { try { return TV ? webapis.avplay.getState() === 'PAUSED' : $('vid').paused; } catch (e) { return false; } },
   seekTo: function (ms) {
@@ -351,6 +347,28 @@ function stopVod(ended) {
   schedulePreview();
 }
 
+// ---------- skipping ----------
+// Each press adds to one pending jump (15 s, more as presses pile up, see L.skipStep), previewed on the seek bar.
+// The film jumps once, 0.8 s after the last press: one seek instead of many (AVPlay is slow with a burst).
+// Relative jumps go through seekTo: on the TV, jumpBackward is ignored for HLS while seekTo works.
+function nudge(dir) {
+  var sk = S.skip || (S.skip = { n: 0, ms: 0, dir: dir, base: P.pos() });
+  if (sk.dir !== dir) { sk.dir = dir; sk.n = 0; }  // turning round: small steps again
+  sk.n++;
+  sk.ms = L.clampSeek(sk.base + sk.ms + dir * L.skipStep(sk.n), P.dur()) - sk.base;
+  clearTimeout(sk.timer);
+  sk.timer = setTimeout(commitSkip, 800);
+}
+function commitSkip() {
+  var sk = S.skip;
+  if (!sk) return;
+  S.skip = null;
+  P.seekTo(sk.base + sk.ms);
+  if (barShown()) setTimeout(function () { if (barShown()) morph($('osd'), barHtml(S.playing)); }, 300);
+}
+function cancelSkip() { if (S.skip) { clearTimeout(S.skip.timer); S.skip = null; } }
+function mmss(ms) { var s = Math.round(Math.abs(ms) / 1000); return Math.floor(s / 60) + ':' + pad(s % 60); }
+
 // ---------- player controls (the bar at the bottom in full screen) ----------
 // Movies/episodes: seek bar, [prev ep] -30 s, play/pause, +30 s, [next ep], stop, [audio and subtitles].
 // Live: previous channel, stop, next channel, favorite. Hidden: OK or Down shows it. Shown: it has the remote.
@@ -374,17 +392,21 @@ function barHtml(p) {
     if (a === 'tracks' || a === 'fav') {
       texts += '<div class="ctx' + (on ? ' focus' : '') + '" data-a="' + a + '">' + (a === 'tracks' ? t('tracks') : isFav(p.ch) ? t('delFav') : t('addFav')) + '</div>';
     } else {
-      icons += '<div class="cb' + (a === 'pp' ? ' big' : '') + (on ? ' focus' : '') + '" data-a="' + a + '">' + (a === 'ff' ? '<small>30</small>' : '') +
-        '<svg viewBox="0 0 24 24"><path d="' + ICO[a === 'pp' ? (P.paused() ? 'play' : 'pause') : a] + '"/></svg>' + (a === 'rw' ? '<small>30</small>' : '') + '</div>';
+      icons += '<div class="cb' + (a === 'pp' ? ' big' : '') + (on ? ' focus' : '') + '" data-a="' + a + '">' + (a === 'ff' ? '<small>15</small>' : '') +
+        '<svg viewBox="0 0 24 24"><path d="' + ICO[a === 'pp' ? (P.paused() ? 'play' : 'pause') : a] + '"/></svg>' + (a === 'rw' ? '<small>15</small>' : '') + '</div>';
     }
   });
   if (p.kind === 'live') {
     var c = p.ch;
     h = '<div class="live"><i></i>' + t('onair') + '</div><h3><span class="n">' + esc(c.num || '') + '</span><span dir="auto">' + esc(c.name) + '</span></h3>' + epgBlock(c);
   } else {
-    var pos = P.pos(), dur = P.dur(), pct = (dur ? Math.min(100, pos * 100 / dur) : 0).toFixed(2);
-    h = '<h3 dir="auto">' + esc(p.title) + '</h3><div class="sk" dir="ltr"><span class="tm">' + clock(pos) + '</span><div class="trk' + (seekF ? ' focus' : '') +
-      '"><i style="width:' + pct + '%"></i><b style="left:' + pct + '%"></b></div><span class="tm r">' + clock(dur) + '</span></div>';
+    var pos = P.pos(), dur = P.dur(), sk = S.skip, to = sk ? sk.base + sk.ms : pos;
+    var pc = function (ms) { return (dur ? Math.max(0, Math.min(100, ms * 100 / dur)) : 0).toFixed(2); };
+    h = '<h3 dir="auto">' + esc(p.title) + '</h3><div class="sk' + (sk ? ' skipping' : '') + '" dir="ltr"><span class="tm">' + clock(pos) + '</span><div class="trk' + (seekF ? ' focus' : '') +
+      '"><i style="width:' + pc(pos) + '%"></i>' +
+      (sk ? '<span class="jb" style="left:' + pc(Math.min(pos, to)) + '%;width:' + Math.abs(pc(to) - pc(pos)).toFixed(2) + '%"></span>' +
+        '<span class="tip" style="left:' + pc(to) + '%">' + (sk.ms < 0 ? '−' : '+') + mmss(sk.ms) + ' → ' + clock(to) + '</span>' : '') +
+      '<b style="left:' + pc(to) + '%"></b></div><span class="tm r">' + clock(dur) + '</span></div>';
   }
   return h + '<div class="ctl" dir="ltr">' + icons + '<span class="sp"></span>' + texts + '</div>';
 }
@@ -418,7 +440,7 @@ function act(a, auto) {
   var p = S.playing;
   if (!p) return;
   if (a === 'pp') P.toggle();
-  else if (a === 'rw' || a === 'ff') P.seek(a === 'ff' ? 30000 : -30000);
+  else if (a === 'rw' || a === 'ff') nudge(a === 'ff' ? 1 : -1);
   else if (a === 'stop') { if (p.kind === 'vod') return stopVod(); stopLive(); return leaveFull(); }
   else if (a === 'tracks') return openTracks();
   else if (a === 'fav') toggleFav(p.ch);
@@ -1166,17 +1188,18 @@ function playerKey(k) {
   if (k === 'INFO') return shown ? hideBar() : showBar();
   if (!vod && (k === 'CHUP' || k === 'CHDN')) return zap(k === 'CHUP' ? 1 : -1);
   if (!vod && k === 'OK' && P.failed) playLive(p.ch);  // a failed channel: OK tries again
+  if (S.skip && k === 'BACK') { cancelSkip(); return showBar(null, true); }  // Back before the jump: never mind
   if (!shown) {
     if (k === 'BACK') return vod ? stopVod() : leaveFull();
     if (k === 'OK' || k === 'DOWN') return showBar();
-    if (vod && (k === 'LEFT' || k === 'RIGHT')) { P.seek(k === 'RIGHT' ? 30000 : -30000); return showBar(null, true); }
+    if (vod && (k === 'LEFT' || k === 'RIGHT')) { nudge(k === 'RIGHT' ? 1 : -1); return showBar(null, true); }
     if (k === 'UP') return vod ? showBar() : zap(1);
     return;
   }
   var b = S.bar, list = controls(p), i = list.indexOf(b.a);
   if (k === 'BACK') return hideBar();
   if (b.row === 'seek') {
-    if (k === 'LEFT' || k === 'RIGHT') P.seek(k === 'RIGHT' ? 30000 : -30000);
+    if (k === 'LEFT' || k === 'RIGHT') nudge(k === 'RIGHT' ? 1 : -1);
     if (k === 'OK') P.toggle();
     if (k === 'DOWN') b.row = 'btns';
   } else {
@@ -1224,7 +1247,7 @@ document.addEventListener('click', function (e) {
     if (S.tracks) return closeTracks();
     var btn = el.closest('#osd [data-a]'), sk = el.closest('#osd .trk');
     if (btn) { S.bar = S.bar || {}; S.bar.a = btn.getAttribute('data-a'); S.bar.row = 'btns'; return act(S.bar.a); }
-    if (sk) { var r = sk.getBoundingClientRect(); P.seekTo((e.clientX - r.left) / r.width * P.dur()); return showBar(); }
+    if (sk) { var r = sk.getBoundingClientRect(); cancelSkip(); P.seekTo((e.clientX - r.left) / r.width * P.dur()); return showBar(); }
     if (el.closest('#osd')) return showBar();
     if (S.playing && S.playing.kind === 'vod') return act('pp');  // click on the picture: play/pause
     return barShown() ? hideBar() : showBar();
