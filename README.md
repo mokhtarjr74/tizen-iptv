@@ -30,15 +30,22 @@ The menus switch between English and Arabic in **Settings → Language**, or on 
 | Live list | ▲ ▼ | move. The channel you rest on starts playing behind the list after about 1 s |
 | Live list | OK | full screen on the same stream |
 | Live list | ▶ | Favorite, Catch-up (when the channel has it) |
-| Live list | CH+ / CH− | page up / down |
+| Live list, groups | CH+ / CH− | page up / down |
 | Full-screen live | CH± or ▲ ▼ | next / previous channel |
-| Full-screen live | number keys | jump to that channel number (works from any tab) |
+| Full-screen live | OK or Info | show the channel and guide again. If the channel failed, OK tries it again |
+| Anywhere | number keys | type a channel number: it opens after 1.5 s, or at once with OK. Back cancels |
+| Anywhere | 0 alone | back to the channel you watched before |
 | Full-screen live | Back | back to the list, keeps playing |
 | Movies, Series | ▲ ▼ ◀ ▶ | move in the poster grid (2 rows of 9, episodes 2 rows of 5). ▲ from the top row goes to the categories |
 | Movie, episode | OK / ⏯ | play or pause. ◀ ▶ (⏪ ⏩) jump 30 s |
-| Anywhere | Back | go back. Press it twice on the main screen to exit |
+| Movie, episode | ▲ ▼ | audio and subtitles, when the film has more than one audio track or any subtitles |
+| Top bar | Back | press it twice to exit |
 
 **Recently watched** comes first in Live, Movies and Series, and each tab opens on it once it has something in it. It keeps the last 20 of each. Movies and episodes resume where you stopped, shown by a bar on the poster. Anything watched past 95 % starts over next time. A live channel only counts once you watch it full screen, so passing previews don't fill the list. All of this is saved only on the TV.
+
+When an episode ends, the next one starts by itself. A live channel that drops or fails reconnects by itself up to
+three times. When the TV starts with Wi-Fi still coming up, the app retries before asking you to sign in, and a
+failed **Reload lists** keeps the lists you have.
 
 ## Rebuild and reinstall
 
@@ -114,6 +121,8 @@ To test on the TV against the fake provider, log in with server `<laptop-ip>:809
 Settings → Change login.
 
 Files: `app/` is everything that goes on the TV (`lib.js` URL helpers, `app.js` UI/keys/player).
-`desktop/` is the laptop window. `dev/` holds tests and the fake provider. `docs/` holds the design, the plan,
-the screenshots and `icon.svg`, the source of both app icons.
+`desktop/` is the laptop window. `app/vendor/` is hls.js 1.5.20 (Apache-2.0) for the browser and laptop, left out
+of the TV package. `dev/` holds tests and the fake provider: Movie 1 has two audio tracks and eight subtitles, and every
+17th channel is dead on purpose. `docs/` holds the screenshots and `icon.svg`, the source of both app icons, and
+`docs/superpowers/` the design and plans.
 Code: MIT License, see `LICENSE`. Fonts: IBM Plex, under the SIL Open Font License 1.1.

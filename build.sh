@@ -11,6 +11,7 @@ SDB="$HOME/tizen-studio/tools/sdb"
 
 node dev/test.js
 rm -rf build && mkdir build && cp -r app/. build/          # package only the app, not git/dev files
+rm -rf build/vendor                                         # hls.js is for the browser/laptop; the TV uses AVPlay
 "$TIZEN" package -t wgt -s "$PROFILE" -o . -- build
 rm -rf build
 "$SDB" connect "$TV"

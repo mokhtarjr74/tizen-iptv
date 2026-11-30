@@ -34,7 +34,8 @@ var WORDS = {
     connectFail: 'Could not connect', wrongLogin: 'wrong username or password', network: 'network error, check the server address and Wi-Fi',
     noAnswer: 'no answer from the server', serverSaid: 'server answered', noCatchup: 'No catch-up for this channel',
     noEpisodes: 'No episodes', added: 'Added to favorites', removed: 'Removed from favorites', catalogue: 'Loading the whole catalogue',
-    nothing: 'Nothing here', cantSeek: 'Cannot seek here', recent: 'Recently watched' },
+    nothing: 'Nothing here', cantSeek: 'Cannot seek here', recent: 'Recently watched', reconnecting: 'Reconnecting…',
+    tracks: 'Audio and subtitles', audio: 'Audio', subtitles: 'Subtitles', off: 'Off', track: 'Track', noTracks: 'No other audio or subtitles' },
   ar: { live: 'مباشر', movies: 'أفلام', series: 'مسلسلات', settings: 'الإعدادات', sLive: 'ابحث عن قناة', sMovies: 'ابحث عن فيلم',
     sSeries: 'ابحث عن مسلسل', fav: 'المفضلة', all: 'كل القنوات', results: function (n) { return n + ' نتيجة'; },
     onair: 'على الهواء', next: 'التالي', noGuide: 'لا يوجد دليل برامج', addFav: 'أضف إلى المفضلة', delFav: 'احذف من المفضلة',
@@ -49,7 +50,8 @@ var WORDS = {
     connectFail: 'تعذّر الاتصال', wrongLogin: 'اسم المستخدم أو كلمة المرور غير صحيحة', network: 'خطأ في الشبكة، تحقق من عنوان الخادم والواي فاي',
     noAnswer: 'الخادم لا يستجيب', serverSaid: 'رد الخادم', noCatchup: 'لا تتوفر إعادة لهذه القناة',
     noEpisodes: 'لا توجد حلقات', added: 'أُضيفت إلى المفضلة', removed: 'حُذفت من المفضلة', catalogue: 'جارٍ تحميل القائمة كاملة',
-    nothing: 'لا يوجد شيء هنا', cantSeek: 'لا يمكن التقديم هنا', recent: 'شوهد مؤخرًا' }
+    nothing: 'لا يوجد شيء هنا', cantSeek: 'لا يمكن التقديم هنا', recent: 'شوهد مؤخرًا', reconnecting: 'جارٍ إعادة الاتصال…',
+    tracks: 'الصوت والترجمة', audio: 'الصوت', subtitles: 'الترجمة', off: 'إيقاف', track: 'مسار', noTracks: 'لا يوجد صوت أو ترجمة أخرى' }
 };
 function t(k) { return WORDS[S.lang][k]; }
 
@@ -81,8 +83,8 @@ function recVod(rec, pos, dur) {
 }
 function findRec(list, key, id) { for (var i = 0; i < list.length; i++) if (String(list[i][key]) === String(id)) return list[i]; return null; }
 function savePos() {
-  var p = S.playing;
-  if (p && p.kind === 'vod' && p.rec && P.ok) recVod(p.rec, P.pos(), P.dur());
+  var p = S.playing, pos = P.pos();
+  if (p && p.kind === 'vod' && p.rec && P.ok && !P.failed && pos >= 1000) recVod(p.rec, pos, P.dur());
 }
 setInterval(savePos, 15000);
 var focusedCh = function () { var l = S.lv; return l.mode === 'ch' ? l.list[l.i] : null; };
@@ -158,13 +160,31 @@ function navToken() {
 }
 
 // ---------- player ----------
+// Live channels retry by themselves, backing off; a one-connection plan can refuse an instant re-open.
+var retry = { n: 0, timer: null, ch: null, waits: [2000, 5000, 10000] };
+function retryLive() {
+  var p = S.playing;
+  if (!p || p.kind !== 'live') return false;
+  if (retry.ch !== p.ch) { retry.ch = p.ch; retry.n = 0; }
+  if (retry.n >= retry.waits.length) return false;
+  var wait = retry.waits[retry.n++];
+  clearTimeout(retry.timer);
+  retry.timer = setTimeout(function () { if (S.playing === p) playLive(p.ch, true); }, wait);
+  if (S.full) msg(t('reconnecting'), wait);
+  return true;
+}
 var P = {
-  url: null, hls: null, ok: false, failed: false,
+  url: null, hls: null, ok: false, failed: false, subs: -1,
   play: function (url, startMs) {
     P.stop();
-    P.url = url; P.ok = false; P.failed = false;
-    var fail = function (why) { if (P.url === url) { P.failed = true; msg(t('cantPlay') + ' (' + why + ')', 6000); render(); } };
-    var ok = function () { if (P.url === url) { P.ok = true; if (S.full) msg(); render(); } };
+    P.url = url; P.ok = false; P.failed = false; P.subs = -1;
+    var fail = function (why) {
+      if (P.url !== url) return;
+      P.ok = false; P.failed = true;
+      if (!retryLive()) msg(t('cantPlay') + ' (' + why + ')', 6000);
+      render();
+    };
+    var ok = function () { if (P.url === url) { P.ok = true; P.failed = false; clearTimeout(retry.timer); retry.n = 0; if (S.full) msg(); render(); } };
     // a dead stream can hang in prepare with no error event: say so instead of a silent black screen
     P.timer = setTimeout(function () { if (!P.ok) fail(t('noResponse')); }, 20000);
     if (TV) {
@@ -175,8 +195,9 @@ var P = {
         av.setListener({
           onbufferingstart: function () { if (S.full) msg(t('buffering')); },
           onbufferingcomplete: function () { if (S.full) msg(); },
-          onstreamcompleted: function () { if (S.playing && S.playing.kind === 'vod') stopVod(true); },
-          onerror: function (type) { fail(type); }
+          onstreamcompleted: function () { if (S.playing && S.playing.kind === 'vod') stopVod(true); else fail('ended'); },
+          onerror: function (type) { fail(type); },
+          onsubtitlechange: function (ms, text) { if (P.subs >= 0) showSub(text, ms); }
         });
         av.prepareAsync(function () {
           if (P.url !== url) return;  // user already zapped away
@@ -189,7 +210,7 @@ var P = {
       var v = $('vid');
       v.onerror = function () { fail('media error'); };
       v.onplaying = ok;
-      v.onended = function () { if (S.playing && S.playing.kind === 'vod') stopVod(true); };
+      v.onended = function () { if (S.playing && S.playing.kind === 'vod') stopVod(true); else fail('ended'); };
       if (/\.m3u8$/.test(url) && window.Hls && Hls.isSupported()) {
         P.hls = new Hls();
         P.hls.on(Hls.Events.ERROR, function (ev, d) { if (d.fatal) fail(d.details); });
@@ -202,6 +223,7 @@ var P = {
   },
   stop: function () {
     clearTimeout(P.timer);
+    showSub('');
     if (!P.url) return;
     P.url = null; P.ok = false;
     if (TV) {
@@ -223,6 +245,7 @@ var P = {
       else webapis.avplay.jumpBackward(-ms);
     } catch (e) { msg(t('cantSeek'), 2000); }
   },
+  paused: function () { try { return TV ? webapis.avplay.getState() === 'PAUSED' : $('vid').paused; } catch (e) { return false; } },
   pos: function () { try { return TV ? webapis.avplay.getCurrentTime() : $('vid').currentTime * 1000; } catch (e) { return 0; } },
   dur: function () { try { return TV ? webapis.avplay.getDuration() : ($('vid').duration || 0) * 1000; } catch (e) { return 0; } }
 };
@@ -243,14 +266,15 @@ var pvTimer;
 function schedulePreview() {
   clearTimeout(pvTimer); pvTimer = null;
   var c = focusedCh();
-  if (S.tab !== 0 || !c || S.full || (S.playing && S.playing.ch === c)) return;
+  if (S.tab !== 0 || !c || S.full || (S.playing && S.playing.ch === c && !P.failed)) return;
   pvTimer = setTimeout(function () {
     pvTimer = null;
     if (S.tab === 0 && focusedCh() === c && !S.full) playLive(c);
   }, PREVIEW_MS);
 }
-function playLive(c) {
-  clearTimeout(pvTimer); pvTimer = null;
+function playLive(c, auto) {
+  clearTimeout(pvTimer); pvTimer = null; clearTimeout(retry.timer);
+  if (!auto) { retry.ch = c; retry.n = 0; }  // you chose it: fresh tries
   store('last', c.stream_id);
   P.play(L.liveUrl(S.acc, c.stream_id, S.ext));
   S.playing = { kind: 'live', ch: c };
@@ -258,7 +282,7 @@ function playLive(c) {
   render();
 }
 function stopLive() {
-  clearTimeout(pvTimer); pvTimer = null;
+  clearTimeout(pvTimer); pvTimer = null; clearTimeout(retry.timer);
   if (S.playing && S.playing.kind === 'live') { P.stop(); S.playing = null; }
 }
 function goFull() {
@@ -289,7 +313,7 @@ function zap(d) {
   osd();
 }
 function playVod(url, title, startMs, rec) {
-  clearTimeout(pvTimer); pvTimer = null;
+  clearTimeout(pvTimer); pvTimer = null; clearTimeout(retry.timer); closeTracks();
   P.play(url, startMs);
   S.playing = { kind: 'vod', title: title, rec: rec };
   if (rec) { var old = rec.type === 'vod' ? findRec(REC.vod, 'stream_id', rec.item.stream_id) : null; recVod(rec, startMs || 0, old ? old.dur : 0); }
@@ -297,10 +321,20 @@ function playVod(url, title, startMs, rec) {
   document.body.classList.add('full');
   osd();
 }
+function playEpisode(e, season, it, at) {
+  var si = e.seasons.indexOf(season);
+  if (si >= 0) { e.si = si; e.i = Math.max(0, e.by[season].indexOf(it)); }
+  playVod(L.episodeUrl(S.acc, it.id, it.ext), e.series.name + ' · ' + t('season') + ' ' + season + ' ' + t('ep') + it.n, at,
+    { type: 'ep', series: e.series, ep: it, season: season, eps: e });
+}
 function stopVod(ended) {
   var p = S.playing;
-  if (ended && p && p.rec) recVod(p.rec, 0, 0);  // finished: next time starts over
-  else savePos();
+  closeTracks();
+  if (ended && p && p.rec) {
+    recVod(p.rec, 0, 0);  // finished: next time starts over
+    var r = p.rec, nx = r.type === 'ep' && r.eps ? L.nextEpisode(r.eps.by, r.eps.seasons, r.season, r.ep.id) : null;
+    if (nx) return playEpisode(r.eps, nx.season, nx.ep, 0);
+  } else savePos();
   P.stop();
   S.playing = null;
   var v = S.tab === 1 || S.tab === 2 ? V() : null;
@@ -318,35 +352,132 @@ function osd() {
     h = '<div class="live"><i></i>' + t('onair') + '</div><h3><span class="n">' + esc(c.num || '') + '</span><span dir="auto">' + esc(c.name) + '</span></h3>' + epgBlock(c);
     loadEpg(c).then(function () { if (S.playing === p && !o.classList.contains('hidden')) o.innerHTML = '<div class="live"><i></i>' + t('onair') + '</div><h3><span class="n">' + esc(c.num || '') + '</span><span dir="auto">' + esc(c.name) + '</span></h3>' + epgBlock(c); });
   } else {
-    var pos = P.pos(), dur = P.dur();
-    h = '<h3 dir="auto">' + esc(p.title) + '</h3><div class="bar vod"><i style="width:' + (dur ? Math.round(pos * 100 / dur) : 0) + '%"></i></div>' +
-      '<div class="prow"><span class="t" dir="ltr">' + clock(pos) + ' / ' + clock(dur) + '</span><span>' + t('pause') + ' OK · ' + t('seek') + ' ◀ ▶</span></div>';
+    p.tracks = trackList().length > 1;
+    h = vodOsd(p);
   }
-  o.innerHTML = h;
+  morph(o, h);
   o.classList.remove('hidden');
+  clearInterval(osdTick);
+  if (p.kind === 'vod') osdTick = setInterval(function () { if (S.playing === p) morph(o, vodOsd(p)); else clearInterval(osdTick); }, 1000);
+  hideOsdLater();
+}
+var osdTick;
+function hideOsdLater() {
   clearTimeout(osdTimer);
-  osdTimer = setTimeout(function () { o.classList.add('hidden'); }, 5000);
+  osdTimer = setTimeout(function () {
+    if (S.playing && S.playing.kind === 'vod' && P.paused()) return hideOsdLater();  // paused: keep the time on screen
+    $('osd').classList.add('hidden'); clearInterval(osdTick);
+  }, 5000);
+}
+function vodOsd(p) {
+  var pos = P.pos(), dur = P.dur();
+  return '<h3 dir="auto">' + esc(p.title) + '</h3><div class="bar vod"><i style="width:' + (dur ? Math.round(pos * 100 / dur) : 0) + '%"></i></div>' +
+    '<div class="prow"><span class="t" dir="ltr">' + clock(pos) + ' / ' + clock(dur) + '</span><span>' + t('pause') + ' OK · ' + t('seek') + ' ◀ ▶' +
+    (p.tracks ? ' · <span data-k="DOWN">' + t('tracks') + ' ▼</span>' : '') + '</span></div>';
+}
+
+// ---------- audio and subtitle tracks (movies and episodes) ----------
+function trackList() {
+  var audio = [], text = [];
+  if (TV) {
+    var info = [], cur = {};
+    try { info = webapis.avplay.getTotalTrackInfo() || []; } catch (e) { /* not prepared */ }
+    try { (webapis.avplay.getCurrentStreamInfo() || []).forEach(function (x) { cur[x.type] = x.index; }); } catch (e) { /* idem */ }
+    info.forEach(function (x) {
+      if (x.type === 'AUDIO') audio.push({ type: 'AUDIO', id: x.index, lang: L.trackLang(x.extra_info), on: cur.AUDIO === x.index });
+      if (x.type === 'TEXT') text.push({ type: 'TEXT', id: x.index, lang: L.trackLang(x.extra_info), on: P.subs === x.index });
+    });
+  } else if (P.hls) {
+    P.hls.audioTracks.forEach(function (x, i) { audio.push({ type: 'AUDIO', id: i, lang: x.lang, name: x.name, on: P.hls.audioTrack === i }); });
+    P.hls.subtitleTracks.forEach(function (x, i) { text.push({ type: 'TEXT', id: i, lang: x.lang, name: x.name, on: P.hls.subtitleTrack === i }); });
+  }
+  if (text.length) text.unshift({ type: 'TEXT', id: -1, off: true, on: !text.some(function (x) { return x.on; }) });
+  if (audio.length < 2) audio = [];  // one audio track: nothing to choose
+  return audio.concat(text);
+}
+function openTracks() {
+  var list = trackList();
+  if (!list.length) return msg(t('noTracks'), 2000);
+  var on = list.map(function (x) { return x.on; }).indexOf(true);
+  S.tracks = { list: list, i: on >= 0 ? on : 0 };
+  $('osd').classList.add('hidden');
+  renderTracks();
+}
+function closeTracks() { S.tracks = null; $('tracks').classList.add('hidden'); }
+function renderTracks() {
+  var tr = S.tracks, h = '', last = '', seen = {};
+  tr.list.forEach(function (x, i) {
+    if (x.type !== last) { h += '<p class="h">' + t(x.type === 'AUDIO' ? 'audio' : 'subtitles') + '</p>'; last = x.type; }
+    // the stream's own label when it has one ("English (Forced)"), else the language, else a number; repeats get numbered
+    var name = x.off ? t('off') : (x.name && !/^[a-z]{2,3}$/i.test(x.name) ? x.name : L.langName(x.lang || x.name, S.lang)) || t('track') + ' ' + (i + 1);
+    var key = x.type + name;
+    seen[key] = (seen[key] || 0) + 1;
+    if (seen[key] > 1) name += ' ' + seen[key];
+    h += '<div data-i="' + i + '" class="row' + (i === tr.i ? ' focus' : x.on ? ' on' : '') + '"><span dir="auto">' + esc(name) + '</span></div>';
+  });
+  var box = $('tracks');
+  morph(box, h);
+  box.classList.remove('hidden');
+  var f = box.querySelector('.focus');  // long lists scroll to keep the focused row on screen
+  if (f && f.offsetTop + f.offsetHeight > box.scrollTop + box.clientHeight) box.scrollTop = f.offsetTop + f.offsetHeight - box.clientHeight + 24;
+  else if (f && f.offsetTop < box.scrollTop + 24) box.scrollTop = Math.max(0, f.offsetTop - 64);
+}
+function tracksKey(k) {
+  var tr = S.tracks;
+  if (k === 'UP') tr.i = Math.max(0, tr.i - 1);
+  if (k === 'DOWN') tr.i = Math.min(tr.list.length - 1, tr.i + 1);
+  if (k === 'BACK' || k === 'LEFT' || k === 'RIGHT') return closeTracks();
+  if (k === 'OK') { setTrack(tr.list[tr.i]); return closeTracks(); }
+  renderTracks();
+}
+function setTrack(x) {
+  try {
+    if (TV) {
+      var av = webapis.avplay;
+      if (x.type === 'AUDIO') av.setSelectTrack('AUDIO', x.id);
+      else if (x.id < 0) { av.setSilentSubtitle(true); P.subs = -1; showSub(''); }
+      else { av.setSelectTrack('TEXT', x.id); av.setSilentSubtitle(false); P.subs = x.id; }
+    } else if (P.hls) {
+      if (x.type === 'AUDIO') P.hls.audioTrack = x.id; else P.hls.subtitleTrack = x.id;  // -1 = off
+    }
+  } catch (e) { msg(t('noTracks'), 2000); }
+}
+var subTimer;
+function showSub(text, ms) {
+  clearTimeout(subTimer);
+  $('sub').textContent = String(text || '').replace(/<[^>]*>/g, '');
+  if (text) subTimer = setTimeout(function () { $('sub').textContent = ''; }, +ms || 4000);
 }
 
 // number keys: type a channel number, jump after 1.5 s
 var numTimer;
 function digit(n) {
   if (S.full && S.playing && S.playing.kind === 'vod') return;
+  if (!S.numBuf && n === 0) { var pc = prevChannel(); if (pc) jumpTo(pc); return; }  // 0 alone: back to the last channel
   S.numBuf = (S.numBuf + n).slice(-4);
   $('num').textContent = S.numBuf;
   $('num').classList.remove('hidden');
   clearTimeout(numTimer);
-  numTimer = setTimeout(function () {
-    var ch = S.byNum[+S.numBuf];
-    S.numBuf = '';
-    $('num').classList.add('hidden');
-    if (!ch) return msg(t('noChannel'), 2000);
-    if (S.playing && S.playing.kind === 'vod') P.stop();
-    S.tab = 0;
-    openLiveGroup(G_ALL);
-    S.lv.i = S.live.indexOf(ch);
-    goFull();
-  }, 1500);
+  numTimer = setTimeout(numDone, 1500);
+}
+function numDone(cancel) {
+  clearTimeout(numTimer);
+  var n = S.numBuf;
+  S.numBuf = '';
+  $('num').classList.add('hidden');
+  if (!cancel) jumpTo(S.byNum[+n]);
+}
+function prevChannel() {
+  var p = S.playing, cur = p && p.kind === 'live' ? p.ch.stream_id : REC.live[0];
+  return S.byId[REC.live[0] === cur ? REC.live[1] : REC.live[0]];
+}
+function jumpTo(ch) {
+  if (!ch) return msg(t('noChannel'), 2000);
+  var l = S.lv, i = S.tab === 0 && l.mode === 'ch' ? l.list.indexOf(ch) : -1;
+  S.tab = 0;
+  if (i < 0) { openLiveGroup(G_ALL); i = S.live.indexOf(ch); }
+  l.i = i;
+  goFull();
 }
 
 // ---------- EPG ----------
@@ -429,7 +560,7 @@ function openCatchup(ch) {
   msg(t('loading'));
   var still = navToken();
   get('get_simple_data_table', { stream_id: ch.stream_id }).then(function (d) {
-    if (!still()) return msg();
+    if (!still() || focusedCh() !== ch) return msg();
     var days = S.lang === 'ar' ? ['أحد', 'إثنين', 'ثلاثاء', 'أربعاء', 'خميس', 'جمعة', 'سبت'] : ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
     var items = (d.epg_listings || []).filter(function (x) { return +x.has_archive === 1; }).reverse().map(function (x) {
       var st = +x.start_timestamp;
@@ -439,7 +570,7 @@ function openCatchup(ch) {
     if (!items.length) return msg(t('noCatchup'), 3000);
     msg();
     var l = S.lv;
-    l.before = { list: l.list, i: l.i, title: l.title };
+    if (!l.before) l.before = { list: l.list, i: l.i, title: l.title };
     l.mode = 'catchup'; l.list = items; l.i = 0; l.title = ch.name + ' · ' + t('catchup');
     S.zone = 'items';
     render();
@@ -473,11 +604,13 @@ function openCat(v, ci) {
   v.ci = ci;
   clearTimeout(v.timer);
   if (v.cats[ci].id === '__recent') { v.items = recentOf(v).slice(); v.i = 0; scheduleInfo(); return render(); }
+  v.items = []; v.i = 0;  // never show, or play from, the previous category's posters under this chip
   v.timer = setTimeout(function () {
     var still = navToken(), cat = v.cats[ci];
     get(v.kind === 'vod' ? 'get_vod_streams' : 'get_series', { category_id: cat.id }).then(function (r) {
-      if (!still() || v.ci !== ci || v.q) return;
-      v.items = slim(v.kind, r); v.i = 0;
+      if (v.ci !== ci || v.q) return;
+      v.items = slim(v.kind, r); v.i = 0;  // right for this chip even if the user went elsewhere meanwhile
+      if (!still()) return;
       scheduleInfo();
       render();
     }).catch(function (e) { msg(t('loadFail') + ': ' + e.message, 4000); });
@@ -506,7 +639,7 @@ function openEpisodes(v, s) {
   var still = navToken();
   get('get_series_info', { series_id: s.series_id }).then(function (d) {
     msg();
-    if (!still()) return;
+    if (!still() || V() !== v || v.items[v.i] !== s || v.eps || S.zone !== 'items') return;
     var all = d.episodes || {}, by = {}, seasons = [];
     Object.keys(all).forEach(function (k) {
       (all[k] || []).forEach(function (e) {
@@ -544,7 +677,12 @@ function onSearch(value) {
   }
   var v = V();
   if (!v) return;
-  if (!q) { if (v.before) { v.items = v.before.items; v.i = v.before.i; v.before = null; } v.q = ''; return render(); }
+  if (!q) {
+    if (v.before) { v.items = v.before.items; v.i = v.before.i; v.before = null; }
+    v.q = '';
+    if (!v.items.length && v.cats && v.cats.length) return openCat(v, v.ci);  // the category never arrived: ask again
+    return render();
+  }
   if (!v.before) v.before = { items: v.items, i: v.i };
   v.q = value; v.eps = null;
   var run = function () {
@@ -569,7 +707,7 @@ $('search').addEventListener('input', function () {
   searchTimer = setTimeout(function () { onSearch(val); }, 200);
 });
 $('search').addEventListener('focus', function () { if (S.zone !== 'search') { S.zone = 'search'; render(); } });  // clicked
-$('search').addEventListener('blur', function () { if (S.zone === 'search') { S.zone = contentZone(); render(); } });
+$('search').addEventListener('blur', function () { if (S.zone === 'search') { S.zone = contentZone(); schedulePreview(); render(); } });
 function contentZone() {
   if (S.tab === 0) return S.lv.list.length ? 'items' : 'groups';
   if (S.tab === 3) return 'set';
@@ -706,19 +844,51 @@ function hintsHtml() {
   if (v.eps) return key('OK', t('play'), 'OK') + key('↩', t('back'), 'BACK');
   return key('OK', v.kind === 'vod' ? t('play') : t('episodes'), 'OK') + key('▲', t('categories'), 'UP');
 }
+// Update `el` to match `html`, keeping nodes that did not change: images don't reload, CSS transitions run and a
+// click lands on the node it was aimed at. Children with data-i are matched by it, so scrolled rows keep their logos.
+var tpl = document.createElement('template');
+function morph(el, html) { tpl.innerHTML = html; sync(el, tpl.content); }
+function sync(a, b) {
+  var keyed = {}, kids = a.childNodes, nb = Array.prototype.slice.call(b.childNodes), i, x, y, k;
+  for (i = 0; i < kids.length; i++) { x = kids[i]; if (x.nodeType === 1 && x.hasAttribute('data-i')) keyed[x.getAttribute('data-i')] = x; }
+  for (i = 0; i < nb.length; i++) {
+    y = nb[i]; x = kids[i];
+    k = y.nodeType === 1 ? y.getAttribute('data-i') : null;
+    if (k !== null && keyed[k] && keyed[k] !== x && keyed[k].nodeName === y.nodeName) { a.insertBefore(keyed[k], x || null); x = keyed[k]; }
+    if (x && x.nodeType === 1 && x.hasAttribute('data-i')) delete keyed[x.getAttribute('data-i')];
+    if (!x) a.appendChild(y);
+    else if (x.nodeType !== y.nodeType || x.nodeName !== y.nodeName) a.replaceChild(y, x);
+    else if (x.nodeType !== 1) { if (x.nodeValue !== y.nodeValue) x.nodeValue = y.nodeValue; }
+    else { attrs(x, y); sync(x, y); }
+  }
+  while (kids.length > nb.length) a.removeChild(a.lastChild);
+}
+function attrs(x, y) {
+  var i, n;
+  for (i = x.attributes.length - 1; i >= 0; i--) { n = x.attributes[i].name; if (!y.hasAttribute(n)) x.removeAttribute(n); }
+  for (i = 0; i < y.attributes.length; i++) { n = y.attributes[i]; if (x.getAttribute(n.name) !== n.value) x.setAttribute(n.name, n.value); }
+}
+// The chip strip is windowed by count, so long names can push the focused chip out: scroll it back in.
+function chipInView() {
+  var f = document.querySelector('#screen .cats .focus') || document.querySelector('#screen .cats .on');
+  if (!f) return;
+  var box = f.parentNode, a = box.getBoundingClientRect(), b = f.getBoundingClientRect(), z = box.clientWidth / (a.width || 1);
+  if (b.right > a.right) box.scrollLeft += (b.right - a.right) * z;      // deltas work in every RTL scrollLeft model
+  else if (b.left < a.left) box.scrollLeft -= (a.left - b.left) * z;
+}
 function render() {
-  if (S.zone === 'login' || !S.live) return;
-  $('tabs').innerHTML = TABS.map(function (k, i) {
+  if (S.zone === 'login' || S.full) return;
+  morph($('tabs'), TABS.map(function (k, i) {
     return '<span data-i="' + i + '" class="tab' + (i === S.tab ? ' on' : '') + (S.zone === 'tabs' && S.ti === i ? ' cur' : '') + '">' + t(k) + '</span>';
-  }).join('');
+  }).join(''));
   var sb = $('sbox');
   sb.style.visibility = S.tab === 3 ? 'hidden' : '';
   sb.className = (S.zone === 'tabs' && S.ti === 4 ? 'cur' : '') + (S.zone === 'search' ? ' active' : '');
   $('search').placeholder = t(['sLive', 'sMovies', 'sSeries'][S.tab] || 'sLive');
-  if (S.tab === 0) { $('bg').className = 'clear'; setBg(null); $('scrim').className = 'live'; $('screen').innerHTML = renderLive(); }
-  else if (S.tab === 3) { $('bg').className = ''; setBg(null); $('scrim').className = 'plain'; $('screen').innerHTML = renderSettings(); }
-  else { $('bg').className = ''; $('scrim').className = 'hero'; $('screen').innerHTML = renderVod(); }
-  $('hints').innerHTML = hintsHtml();
+  if (S.tab === 0) { $('bg').className = 'clear'; setBg(null); $('scrim').className = 'live'; morph($('screen'), renderLive()); }
+  else if (S.tab === 3) { $('bg').className = ''; setBg(null); $('scrim').className = 'plain'; morph($('screen'), renderSettings()); }
+  else { $('bg').className = ''; $('scrim').className = 'hero'; morph($('screen'), renderVod()); chipInView(); }
+  morph($('hints'), hintsHtml());
 }
 setInterval(function () { $('clock').textContent = hm(Date.now() / 1000); }, 10000);
 $('clock').textContent = hm(Date.now() / 1000);
@@ -773,7 +943,7 @@ function loginKey(k) {
   loginRender();
 }
 
-function connect(acc) {
+function connect(acc, tries) {
   $('lerr').textContent = '';
   msg(t('loading'));
   return get('', {}, acc).then(function (d) {
@@ -802,6 +972,12 @@ function connect(acc) {
     if (!hasRecent && last >= 0) { S.lv.i = last; schedulePreview(); render(); }
   }).catch(function (e) {
     msg();
+    var wrong = e.message === t('wrongLogin');
+    if (!wrong && S.live.length && S.zone !== 'login') return msg(t('connectFail') + ': ' + e.message, 5000);  // reload failed: keep the lists
+    if (!wrong && tries !== undefined && tries < 3) {  // start-up: the TV's Wi-Fi may still be coming up
+      msg(t('reconnecting'));
+      return setTimeout(function () { connect(acc, tries + 1); }, [3000, 6000, 12000][tries]);
+    }
     showLogin(t('connectFail') + ': ' + e.message, acc);
   });
 }
@@ -843,6 +1019,8 @@ function liveKey(k) {
   if (S.zone === 'groups') {
     if (k === 'UP') { if (l.gi > 0) l.gi--; else return toTabs(); }
     if (k === 'DOWN') l.gi = Math.min(l.gi + 1, l.groups.length - 1);
+    if (k === 'CHUP') l.gi = Math.max(0, l.gi - GROWS);
+    if (k === 'CHDN') l.gi = Math.min(l.groups.length - 1, l.gi + GROWS);
     if (k === 'OK' || k === 'RIGHT') return openLiveGroup(l.gi);
     if (k === 'BACK') return toTabs();
   } else if (S.zone === 'items') {
@@ -892,8 +1070,7 @@ function vodKey(k) {
       var it = list[idx];
       if (e) {
         var lr = findRec(REC.series, 'series_id', e.series.series_id), at = lr && lr.ep && String(lr.ep.id) === String(it.id) ? L.resumeAt(lr.ep.pos, lr.ep.dur) : 0;
-        return playVod(L.episodeUrl(S.acc, it.id, it.ext), e.series.name + ' · ' + t('season') + ' ' + e.seasons[e.si] + ' ' + t('ep') + it.n, at,
-          { type: 'ep', series: e.series, ep: it, season: e.seasons[e.si] });
+        return playEpisode(e, e.seasons[e.si], it, at);
       }
       if (v.kind === 'vod') {
         var mr = findRec(REC.vod, 'stream_id', it.stream_id);
@@ -930,9 +1107,12 @@ function playerKey(k) {
     if (k === 'BACK') return leaveFull();
     if (k === 'CHUP' || k === 'UP') return zap(1);
     if (k === 'CHDN' || k === 'DOWN') return zap(-1);
+    if (k === 'OK' && P.failed) playLive(S.playing.ch);
     if (k === 'OK' || k === 'INFO') return osd();
     return;
   }
+  if (S.tracks) return tracksKey(k);
+  if (k === 'UP' || k === 'DOWN') return openTracks();
   if (k === 'BACK' || k === 'STOP') return stopVod();
   if (k === 'OK' || k === 'PLAYPAUSE' || k === 'PLAY' || k === 'PAUSE') P.toggle();
   if (k === 'LEFT' || k === 'RW') P.seek(-30000);
@@ -948,6 +1128,7 @@ function inputKey(e, el) {
     S.zone = next && has ? 'items' : prev ? 'tabs' : contentZone();
     S.ti = S.tab === 3 ? S.tab : 4;
     el.blur();
+    schedulePreview();
     render();
   } else {
     if (next) S.li = Math.min(4, S.li + 1);
@@ -969,8 +1150,12 @@ document.addEventListener('contextmenu', function (e) { e.preventDefault(); if (
 document.addEventListener('mouseup', function (e) { if (e.button === 3) mouseBack(); });
 document.addEventListener('click', function (e) {
   if (S.zone === 'login' || !S.live.length) return;
-  if (S.full) return playerKey('OK');
-  var el = e.target, k = el.closest('[data-k]'), tab = el.closest('.tab'), hit = el.closest('#screen [data-i]');
+  var el = e.target, k = el.closest('[data-k]'), tab = el.closest('.tab'), hit = el.closest('#screen [data-i]'), tr = el.closest('#tracks [data-i]');
+  if (S.full) {
+    if (tr) { S.tracks.i = +tr.getAttribute('data-i'); return tracksKey('OK'); }
+    if (S.tracks) return closeTracks();
+    return playerKey(k ? k.getAttribute('data-k') : 'OK');
+  }
   if (k) return uiKey(k.getAttribute('data-k'));
   if (tab) { S.ti = +tab.getAttribute('data-i'); return enterTab(S.ti); }
   if (el.closest('#sbox')) return S.tab === 3 || S.zone === 'search' ? null : focusSearch();
@@ -994,6 +1179,12 @@ document.addEventListener('click', function (e) {
   S.zone = 'items';
   if (ep) ep.i = i; else { v.i = i; scheduleInfo(); }
   render();
+});
+var idleTimer;
+document.addEventListener('mousemove', function () {
+  document.body.classList.remove('idle');
+  clearTimeout(idleTimer);
+  idleTimer = setTimeout(function () { document.body.classList.add('idle'); }, 2500);
 });
 var wheelAcc = 0, wheelAt = 0;
 document.addEventListener('wheel', function (e) {
@@ -1023,6 +1214,7 @@ document.addEventListener('keydown', function (e) {
   if (!k) return;
   e.preventDefault();
   if (k.charAt(0) === 'N' && S.zone !== 'login' && S.live.length) return digit(+k.slice(1));
+  if (S.numBuf && (k === 'OK' || k === 'BACK')) return numDone(k === 'BACK');
   if (S.zone === 'login') return loginKey(k);
   if (S.full) return playerKey(k);
   uiKey(k);
@@ -1032,13 +1224,14 @@ document.addEventListener('keydown', function (e) {
 // Keep only this device's player. On the TV a leftover <video> is an opaque black layer over the AVPlay picture.
 $(TV ? 'vid' : 'av').remove();
 if (!TV) {
-  // browser dev mode: dark page behind the video element, scale the 1920x1080 layout to the window, load hls.js
+  // browser and laptop window: dark page behind the video element, scale the 1920x1080 layout to the window, load the
+  // bundled hls.js (not a CDN: it runs next to the saved password, and Pi-hole or no internet would break playback)
   document.documentElement.classList.add('web');
   var fit = function () { document.documentElement.style.zoom = Math.min(innerWidth / 1920, innerHeight / 1080); };
   fit(); addEventListener('resize', fit);
   var s = document.createElement('script');
-  s.src = 'https://cdn.jsdelivr.net/npm/hls.js@1.5.20/dist/hls.min.js';
+  s.src = 'vendor/hls.min.js';
   document.head.appendChild(s);
 }
 applyLang();
-if (store('acc')) connect(store('acc')); else showLogin('');
+if (store('acc')) connect(store('acc'), 0); else showLogin('');

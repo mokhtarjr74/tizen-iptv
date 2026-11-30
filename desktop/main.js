@@ -1,5 +1,6 @@
 // Laptop window for the same app in ../app (its browser build, with hls.js).
-// webSecurity is off only because IPTV providers send no CORS headers; the window never leaves app/index.html.
+// webSecurity is off only because IPTV providers send no CORS headers. The window never navigates away from
+// app/index.html, and all of its code (hls.js included, in app/vendor) is local: nothing runs from a CDN.
 const { app, BrowserWindow } = require('electron');
 const path = require('path');
 

@@ -61,4 +61,23 @@ assert.strictEqual(L.resumeAt(96000, 100000), 0);
 assert.strictEqual(L.resumeAt(50000, 0), 50000);
 assert.strictEqual(L.resumeAt(undefined, undefined), 0);
 
+// track languages: ISO 639-1/2 codes to a name in the UI language
+assert.strictEqual(L.langName('eng', 'en'), 'English');
+assert.strictEqual(L.langName('ar', 'ar'), 'العربية');
+assert.strictEqual(L.langName('fre', 'en'), 'French');
+assert.strictEqual(L.langName('xyz', 'en'), 'XYZ');
+assert.strictEqual(L.langName('', 'en'), '');
+// AVPlay track extra_info is a JSON string; the language key differs for audio and text
+assert.strictEqual(L.trackLang('{"language":"eng","channels":2}'), 'eng');
+assert.strictEqual(L.trackLang('{"track_lang":"ara"}'), 'ara');
+assert.strictEqual(L.trackLang('not json'), '');
+assert.strictEqual(L.trackLang(undefined), '');
+
+// next episode: same season, then the first of the next season, then none
+var by = { '1': [{ id: 'a' }, { id: 'b' }], '2': [{ id: 'c' }] };
+assert.deepStrictEqual(L.nextEpisode(by, ['1', '2'], '1', 'a'), { season: '1', ep: { id: 'b' } });
+assert.deepStrictEqual(L.nextEpisode(by, ['1', '2'], '1', 'b'), { season: '2', ep: { id: 'c' } });
+assert.strictEqual(L.nextEpisode(by, ['1', '2'], '2', 'c'), null);
+assert.strictEqual(L.nextEpisode(by, ['1', '2'], '9', 'a'), null);
+
 console.log('ok');

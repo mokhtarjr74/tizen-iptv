@@ -13,6 +13,7 @@ APP = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'app')
 # even ids play everywhere; odd ids are an fMP4 stream the 2021 TV's AVPlay never prepares (tests the 'no response' message)
 HLS = ['https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8', 'https://test-streams.mux.dev/tos_ismc/main.m3u8']
 MP4 = 'https://test-videos.co.uk/vids/bigbuckbunny/mp4/h264/720/Big_Buck_Bunny_720_10s_5MB.mp4'
+TRACKS = 'https://devstreaming-cdn.apple.com/videos/streaming/examples/bipbop_16x9/bipbop_16x9_variant.m3u8'  # 2 audio, 8 subtitle tracks
 
 LIVE_CATS = [('1', 'News | الأخبار'), ('2', 'Sports | الرياضة'), ('3', 'Movies 24/7'), ('4', 'Kids')]
 VOD_CATS = [('10', 'Action'), ('11', 'Arabic Movies'), ('12', 'Drama')]
@@ -137,9 +138,11 @@ class H(SimpleHTTPRequestHandler):
             self.send(404, 'text/plain', b'no image')
         elif parts[0] in ('live', 'timeshift', 'movie', 'series'):
             sid = ''.join(c for c in parts[-1].split('.')[0] if c.isdigit()) or '0'
+            if parts[0] == 'live' and int(sid) % 17 == 0:  # dead channels, to test reconnecting
+                return self.send(404, 'text/plain', b'gone')
             self.send_response(302)
             vod = parts[0] in ('movie', 'series') and not parts[-1].endswith('.m3u8')
-            self.send_header('Location', MP4 if vod else HLS[0] if parts[0] in ('movie', 'series') else HLS[int(sid) % 2])
+            self.send_header('Location', TRACKS if sid == '5001' else MP4 if vod else HLS[0] if parts[0] in ('movie', 'series') else HLS[int(sid) % 2])
             self.end_headers()
         else:
             super().do_GET()

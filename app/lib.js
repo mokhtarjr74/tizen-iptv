@@ -79,7 +79,34 @@ var L = (function () {
   // Where to resume (ms): only after 10 s in and before 95 % of the way, else start over.
   function resumeAt(pos, dur) { return pos > 10000 && (!dur || pos < dur * 0.95) ? Math.floor(pos) : 0; }
 
-  return { mru: mru, resumeAt: resumeAt, normServer: normServer, b64: b64, apiUrl: apiUrl, liveUrl: liveUrl, vodUrl: vodUrl,
+  // Audio/subtitle track languages, keyed by ISO 639-1 and both 639-2 forms.
+  var LANGS = [['en eng', 'English', 'الإنجليزية'], ['ar ara', 'Arabic', 'العربية'], ['fr fre fra', 'French', 'الفرنسية'],
+    ['es spa', 'Spanish', 'الإسبانية'], ['de ger deu', 'German', 'الألمانية'], ['tr tur', 'Turkish', 'التركية'], ['hi hin', 'Hindi', 'الهندية'],
+    ['ur urd', 'Urdu', 'الأردية'], ['fa per fas', 'Persian', 'الفارسية'], ['it ita', 'Italian', 'الإيطالية'], ['pt por', 'Portuguese', 'البرتغالية'],
+    ['ru rus', 'Russian', 'الروسية'], ['ja jpn', 'Japanese', 'اليابانية'], ['ko kor', 'Korean', 'الكورية'], ['zh chi zho', 'Chinese', 'الصينية'],
+    ['nl dut nld', 'Dutch', 'الهولندية'], ['ku kur', 'Kurdish', 'الكردية'], ['he heb', 'Hebrew', 'العبرية'], ['id ind', 'Indonesian', 'الإندونيسية']];
+  function langName(code, ui) {
+    var c = String(code || '').toLowerCase().split(/[-_]/)[0];
+    if (!c) return '';
+    for (var i = 0; i < LANGS.length; i++) if ((' ' + LANGS[i][0] + ' ').indexOf(' ' + c + ' ') >= 0) return LANGS[i][ui === 'ar' ? 2 : 1];
+    return c.toUpperCase();
+  }
+  // AVPlay getTotalTrackInfo() extra_info: JSON with "language" (audio) or "track_lang" (text).
+  function trackLang(extra) {
+    try { var o = JSON.parse(extra); return String(o.language || o.track_lang || ''); } catch (e) { return ''; }
+  }
+
+  // The episode after `id` in `season`, else the first of the next season. by = { season: [eps] }, seasons sorted.
+  function nextEpisode(by, seasons, season, id) {
+    var list = by[season] || [], i, si = seasons.indexOf(String(season));
+    for (i = 0; i < list.length; i++) if (String(list[i].id) === String(id)) break;
+    if (si < 0 || i >= list.length) return null;
+    if (i + 1 < list.length) return { season: String(season), ep: list[i + 1] };
+    var ns = seasons[si + 1];
+    return ns && by[ns] && by[ns].length ? { season: ns, ep: by[ns][0] } : null;
+  }
+
+  return { langName: langName, trackLang: trackLang, nextEpisode: nextEpisode, mru: mru, resumeAt: resumeAt, normServer: normServer, b64: b64, apiUrl: apiUrl, liveUrl: liveUrl, vodUrl: vodUrl,
     episodeUrl: episodeUrl, timeshiftUrl: timeshiftUrl, windowStart: windowStart,
     norm: norm, progress: progress, runtime: runtime, firstUrl: firstUrl };
 })();
