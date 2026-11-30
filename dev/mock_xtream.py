@@ -9,6 +9,7 @@ from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler
 from urllib.parse import urlparse, parse_qs
 
 APP = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'app')
+# even ids play everywhere; odd ids are an fMP4 stream the 2021 TV's AVPlay never prepares (tests the 'no response' message)
 HLS = ['https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8', 'https://test-streams.mux.dev/tos_ismc/main.m3u8']
 MP4 = 'https://test-videos.co.uk/vids/bigbuckbunny/mp4/h264/720/Big_Buck_Bunny_720_10s_5MB.mp4'
 

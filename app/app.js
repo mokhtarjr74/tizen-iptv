@@ -76,7 +76,12 @@ var P = {
   play: function (url, startMs) {
     P.stop();
     P.url = url;
-    var fail = function (why) { msg('Cannot play this (' + why + ')', 6000); };
+    P.ok = false;
+    msg('Loading…');
+    var fail = function (why) { if (P.url === url) msg('Cannot play this (' + why + ')', 6000); };
+    var ok = function () { P.ok = true; msg(); };
+    // a dead stream can hang in prepare with no error event: say so instead of a silent black screen
+    P.timer = setTimeout(function () { if (!P.ok) fail('no response, try another channel'); }, 20000);
     if (TV) {
       var av = webapis.avplay;
       try {
@@ -89,6 +94,7 @@ var P = {
           onerror: function (type) { fail(type); }
         });
         av.prepareAsync(function () {
+          ok();
           if (startMs) try { av.seekTo(startMs); } catch (e) { /* live */ }
           av.play();
         }, function (e) { fail(e && e.name); });
@@ -96,6 +102,7 @@ var P = {
     } else {
       var v = $('vid');
       v.onerror = function () { fail('media error'); };
+      v.onplaying = ok;
       v.onended = leavePlayer;
       if (/\.m3u8$/.test(url) && window.Hls && Hls.isSupported()) {
         P.hls = new Hls();
@@ -108,6 +115,7 @@ var P = {
     }
   },
   stop: function () {
+    clearTimeout(P.timer);
     if (!P.url) return;
     P.url = null;
     if (TV) { try { webapis.avplay.stop(); webapis.avplay.close(); } catch (e) { /* already closed */ } }
