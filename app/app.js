@@ -571,9 +571,10 @@ document.addEventListener('keydown', function (e) {
 });
 
 // ---------- start ----------
+// Keep only this device's player. On the TV a leftover <video> is an opaque black layer over the AVPlay picture.
+$(TV ? 'vid' : 'av').remove();
 if (!TV) {
-  // browser dev mode: drop the AVPlay object, scale the 1920x1080 layout to the window, load hls.js
-  $('av').remove();
+  // browser dev mode: scale the 1920x1080 layout to the window, load hls.js
   var fit = function () { document.documentElement.style.zoom = Math.min(innerWidth / 1920, innerHeight / 1080); };
   fit(); addEventListener('resize', fit);
   var s = document.createElement('script');
