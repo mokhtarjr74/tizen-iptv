@@ -36,7 +36,7 @@ def live(host):
 def vod(host):
     return [{'num': i, 'name': ('فيلم %d' % i) if i % 5 == 0 else 'Movie %d' % i, 'stream_id': 5000 + i,
              'stream_icon': '' if i % 9 == 0 else icon(host, 'poster', 5000 + i), 'rating': str(5 + i % 5),
-             'category_id': VOD_CATS[i % 3][0], 'container_extension': 'mp4'} for i in range(1, 61)]
+             'category_id': VOD_CATS[i % 3][0], 'container_extension': 'm3u8' if i % 2 else 'mp4'} for i in range(1, 61)]  # odd: 10-min HLS, to test resume
 
 
 def series(host):
@@ -138,7 +138,8 @@ class H(SimpleHTTPRequestHandler):
         elif parts[0] in ('live', 'timeshift', 'movie', 'series'):
             sid = ''.join(c for c in parts[-1].split('.')[0] if c.isdigit()) or '0'
             self.send_response(302)
-            self.send_header('Location', MP4 if parts[0] in ('movie', 'series') else HLS[int(sid) % 2])
+            vod = parts[0] in ('movie', 'series') and not parts[-1].endswith('.m3u8')
+            self.send_header('Location', MP4 if vod else HLS[0] if parts[0] in ('movie', 'series') else HLS[int(sid) % 2])
             self.end_headers()
         else:
             super().do_GET()

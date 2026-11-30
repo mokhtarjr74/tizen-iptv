@@ -48,4 +48,17 @@ assert.strictEqual(L.firstUrl(['a', 'b']), 'a');
 assert.strictEqual(L.firstUrl('x'), 'x');
 assert.strictEqual(L.firstUrl(null), '');
 
+// recently watched: newest first, no duplicates, capped
+assert.deepStrictEqual(L.mru([1, 2, 3], 2, null, 20), [2, 1, 3]);
+assert.deepStrictEqual(L.mru([1, 2, 3], 4, null, 3), [4, 1, 2]);
+assert.deepStrictEqual(L.mru(null, 5, null, 3), [5]);
+assert.deepStrictEqual(L.mru([{ id: 1 }, { id: 2 }], { id: 2, x: 1 }, function (o) { return o.id; }, 5), [{ id: 2, x: 1 }, { id: 1 }]);
+
+// resume point (ms): only after 10 s and before 95 %
+assert.strictEqual(L.resumeAt(5000, 100000), 0);
+assert.strictEqual(L.resumeAt(50000, 100000), 50000);
+assert.strictEqual(L.resumeAt(96000, 100000), 0);
+assert.strictEqual(L.resumeAt(50000, 0), 50000);
+assert.strictEqual(L.resumeAt(undefined, undefined), 0);
+
 console.log('ok');

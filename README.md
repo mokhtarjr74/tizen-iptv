@@ -1,27 +1,33 @@
 # IPTV for the Samsung TV
 
 A small Tizen web app that plays your Xtream Codes IPTV subscription on the living-room TV
-(UA65AU7000, 2021, Tizen 6.0). Live channels with groups, search, favorites, now/next guide,
-catch-up, movies and series.
+(UA65AU7000, 2021, Tizen 6.0). Live channels play behind the list as you browse, with logos, groups, search,
+favorites, a now/next guide and catch-up when the provider has them. Movies and series have posters and details.
+The menus are in English or Arabic.
 
 Your server, username and password are typed on the TV the first time it opens and are kept only
 on the TV. They are not in this folder or in git.
 
 ## Using it on the TV
 
+The menus switch between English and Arabic in **Settings → Language**, or on the sign-in screen.
+
 | Where | Key | Does |
 |---|---|---|
-| Lists | ▲ ▼ ◀ ▶, OK | move, open, play |
-| Lists | CH+ / CH− | page up / down |
-| Channel details (▶ from a channel) | OK | Play · Add/Remove favorite · Catch-up (if the channel has it) |
-| Watching live | CH± or ▲ ▼ | next / previous channel |
-| Watching live | number keys | jump to that channel number |
-| Watching live | OK / Info | show now/next |
-| Movie, episode, catch-up | OK / ⏯ | pause / play |
-| Movie, episode, catch-up | ◀ ▶ (or ⏪ ⏩) | back / forward 30 s |
-| Anywhere | Back | go back. Press twice on the main screen to exit |
+| Top bar | ◀ ▶, OK | pick a tab (Live, Movies, Series, Settings) or the search box |
+| Search box | OK, type, Done | searches the current tab: all channels, all movies or all series |
+| Live list | ▲ ▼ | move. The channel you rest on starts playing behind the list after about 1 s |
+| Live list | OK | full screen on the same stream |
+| Live list | ▶ | Favorite, Catch-up (when the channel has it) |
+| Live list | CH+ / CH− | page up / down |
+| Full-screen live | CH± or ▲ ▼ | next / previous channel |
+| Full-screen live | number keys | jump to that channel number (works from any tab) |
+| Full-screen live | Back | back to the list, keeps playing |
+| Movies, Series | ▲ ▼ ◀ ▶ | move in the 2-row poster grid. ▲ from the top row goes to the categories |
+| Movie, episode | OK / ⏯ | play or pause. ◀ ▶ (⏪ ⏩) jump 30 s |
+| Anywhere | Back | go back. Press it twice on the main screen to exit |
 
-Settings tab: account expiry, change login, reload lists.
+**Recently watched** comes first in Live, Movies and Series, and each tab opens on it once it has something in it. It keeps the last 20 of each. Movies and episodes resume where you stopped, shown by a bar on the poster. Anything watched past 95 % starts over next time. A live channel only counts once you watch it full screen, so passing previews don't fill the list. All of this is saved only on the TV.
 
 ## Rebuild and reinstall
 

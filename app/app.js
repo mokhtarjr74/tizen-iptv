@@ -34,7 +34,7 @@ var WORDS = {
     connectFail: 'Could not connect', wrongLogin: 'wrong username or password', network: 'network error, check the server address and Wi-Fi',
     noAnswer: 'no answer from the server', serverSaid: 'server answered', noCatchup: 'No catch-up for this channel',
     noEpisodes: 'No episodes', added: 'Added to favorites', removed: 'Removed from favorites', catalogue: 'Loading the whole catalogue',
-    nothing: 'Nothing here', cantSeek: 'Cannot seek here' },
+    nothing: 'Nothing here', cantSeek: 'Cannot seek here', recent: 'Recently watched' },
   ar: { live: 'مباشر', movies: 'أفلام', series: 'مسلسلات', settings: 'الإعدادات', sLive: 'ابحث عن قناة', sMovies: 'ابحث عن فيلم',
     sSeries: 'ابحث عن مسلسل', fav: 'المفضلة', all: 'كل القنوات', results: function (n) { return n + ' نتيجة'; },
     onair: 'على الهواء', next: 'التالي', noGuide: 'لا يوجد دليل برامج', addFav: 'أضف إلى المفضلة', delFav: 'احذف من المفضلة',
@@ -49,7 +49,7 @@ var WORDS = {
     connectFail: 'تعذّر الاتصال', wrongLogin: 'اسم المستخدم أو كلمة المرور غير صحيحة', network: 'خطأ في الشبكة، تحقق من عنوان الخادم والواي فاي',
     noAnswer: 'الخادم لا يستجيب', serverSaid: 'رد الخادم', noCatchup: 'لا تتوفر إعادة لهذه القناة',
     noEpisodes: 'لا توجد حلقات', added: 'أُضيفت إلى المفضلة', removed: 'حُذفت من المفضلة', catalogue: 'جارٍ تحميل القائمة كاملة',
-    nothing: 'لا يوجد شيء هنا', cantSeek: 'لا يمكن التقديم هنا' }
+    nothing: 'لا يوجد شيء هنا', cantSeek: 'لا يمكن التقديم هنا', recent: 'شوهد مؤخرًا' }
 };
 function t(k) { return WORDS[S.lang][k]; }
 
@@ -57,10 +57,34 @@ function mkV(kind) { return { kind: kind, cats: null, ci: 0, items: [], i: 0, q:
 var S = { acc: null, info: null, ext: 'm3u8', lang: store('lang') === 'ar' ? 'ar' : 'en',
   live: [], byId: {}, byNum: {}, liveCats: [], favs: store('favs') || [],
   tab: 0, ti: 0, zone: 'login', li: 1, oi: 0, si: 0, nav: 0,
-  lv: { groups: [], gi: 1, list: [], i: 0, title: '', mode: 'ch', q: '', before: null },
+  lv: { groups: [], gi: 2, list: [], i: 0, title: '', mode: 'ch', q: '', before: null },
   vd: [mkV('vod'), mkV('series')],
   playing: null, full: false, epg: {}, vinfo: {}, bgUrl: null, resume: null, numBuf: '' };
 var V = function () { return S.vd[S.tab - 1]; };
+var G_RECENT = 0, G_ALL = 2, MAX_RECENT = 20;
+var REC = { live: store('recent_live') || [], vod: store('recent_vod') || [], series: store('recent_series') || [] };
+function recLive(c) { REC.live = L.mru(REC.live, c.stream_id, null, MAX_RECENT); store('recent_live', REC.live); }
+// rec = { type: 'vod', item } or { type: 'ep', series, ep, season }; pos/dur in ms
+function recVod(rec, pos, dur) {
+  if (rec.type === 'vod') {
+    var m = rec.item;
+    REC.vod = L.mru(REC.vod, { stream_id: m.stream_id, name: m.name, k: m.k, icon: m.icon, rating: m.rating, ext: m.ext, pos: pos, dur: dur },
+      function (x) { return x.stream_id; }, MAX_RECENT);
+    store('recent_vod', REC.vod);
+  } else {
+    var s = rec.series, e = rec.ep;
+    REC.series = L.mru(REC.series, { series_id: s.series_id, name: s.name, k: s.k, icon: s.icon, plot: s.plot, genre: s.genre, year: s.year,
+      rating: s.rating, backdrop: s.backdrop, ep: { id: e.id, n: e.n, name: e.name, ext: e.ext, icon: e.icon, season: rec.season, pos: pos, dur: dur } },
+      function (x) { return x.series_id; }, MAX_RECENT);
+    store('recent_series', REC.series);
+  }
+}
+function findRec(list, key, id) { for (var i = 0; i < list.length; i++) if (String(list[i][key]) === String(id)) return list[i]; return null; }
+function savePos() {
+  var p = S.playing;
+  if (p && p.kind === 'vod' && p.rec && P.ok) recVod(p.rec, P.pos(), P.dur());
+}
+setInterval(savePos, 15000);
 var focusedCh = function () { var l = S.lv; return l.mode === 'ch' ? l.list[l.i] : null; };
 
 // ---------- keys ----------
@@ -142,7 +166,7 @@ var P = {
         av.setListener({
           onbufferingstart: function () { if (S.full) msg(t('buffering')); },
           onbufferingcomplete: function () { if (S.full) msg(); },
-          onstreamcompleted: function () { if (S.playing && S.playing.kind === 'vod') stopVod(); },
+          onstreamcompleted: function () { if (S.playing && S.playing.kind === 'vod') stopVod(true); },
           onerror: function (type) { fail(type); }
         });
         av.prepareAsync(function () {
@@ -156,7 +180,7 @@ var P = {
       var v = $('vid');
       v.onerror = function () { fail('media error'); };
       v.onplaying = ok;
-      v.onended = function () { if (S.playing && S.playing.kind === 'vod') stopVod(); };
+      v.onended = function () { if (S.playing && S.playing.kind === 'vod') stopVod(true); };
       if (/\.m3u8$/.test(url) && window.Hls && Hls.isSupported()) {
         P.hls = new Hls();
         P.hls.on(Hls.Events.ERROR, function (ev, d) { if (d.fatal) fail(d.details); });
@@ -196,6 +220,7 @@ var P = {
 
 document.addEventListener('visibilitychange', function () {
   if (document.hidden && P.url) {
+    savePos();
     S.resume = { url: P.url, ms: S.playing && S.playing.kind === 'vod' ? P.pos() : 0 };
     P.stop();
   } else if (!document.hidden && S.resume) {
@@ -231,6 +256,7 @@ function goFull() {
   var c = focusedCh();
   if (!c) return;
   if (!S.playing || S.playing.ch !== c || P.failed) playLive(c);
+  recLive(c);
   S.full = true;
   document.body.classList.add('full');
   osd();
@@ -250,19 +276,26 @@ function zap(d) {
   if (l.mode !== 'ch' || !n) return;
   l.i = (l.i + d + n) % n;
   playLive(l.list[l.i]);
+  recLive(l.list[l.i]);
   osd();
 }
-function playVod(url, title, startMs) {
+function playVod(url, title, startMs, rec) {
   clearTimeout(pvTimer); pvTimer = null;
   P.play(url, startMs);
-  S.playing = { kind: 'vod', title: title };
+  S.playing = { kind: 'vod', title: title, rec: rec };
+  if (rec) { var old = rec.type === 'vod' ? findRec(REC.vod, 'stream_id', rec.item.stream_id) : null; recVod(rec, startMs || 0, old ? old.dur : 0); }
   S.full = true;
   document.body.classList.add('full');
   osd();
 }
-function stopVod() {
+function stopVod(ended) {
+  var p = S.playing;
+  if (ended && p && p.rec) recVod(p.rec, 0, 0);  // finished: next time starts over
+  else savePos();
   P.stop();
   S.playing = null;
+  var v = S.tab === 1 || S.tab === 2 ? V() : null;
+  if (v && v.cats && v.cats[v.ci] && v.cats[v.ci].id === '__recent' && !v.q && !v.eps) { v.items = recentOf(v).slice(); v.i = 0; }
   leaveFull();
   schedulePreview();
 }
@@ -301,7 +334,7 @@ function digit(n) {
     if (!ch) return msg(t('noChannel'), 2000);
     if (S.playing && S.playing.kind === 'vod') P.stop();
     S.tab = 0;
-    openLiveGroup(1);
+    openLiveGroup(G_ALL);
     S.lv.i = S.live.indexOf(ch);
     goFull();
   }, 1500);
@@ -358,15 +391,16 @@ function epgBlock(c) {
 function liveGroups() {
   var count = {};
   S.live.forEach(function (c) { count[c.category_id] = (count[c.category_id] || 0) + 1; });
-  return [{ kind: 'favs' }, { kind: 'all', n: S.live.length }].concat(S.liveCats.map(function (c) {
+  return [{ kind: 'recent' }, { kind: 'favs' }, { kind: 'all', n: S.live.length }].concat(S.liveCats.map(function (c) {
     return { kind: 'cat', id: String(c.category_id), name: c.category_name, n: count[c.category_id] || 0 };
   }));
 }
-function groupName(g) { return g.kind === 'favs' ? t('fav') : g.kind === 'all' ? t('all') : g.name; }
+function groupName(g) { return g.kind === 'recent' ? t('recent') : g.kind === 'favs' ? t('fav') : g.kind === 'all' ? t('all') : g.name; }
 function openLiveGroup(gi) {
   var l = S.lv, g = l.groups[gi];
   l.gi = gi; l.mode = 'ch'; l.q = ''; l.before = null; $('search').value = '';
-  l.list = g.kind === 'favs' ? S.favs.map(function (id) { return S.byId[id]; }).filter(Boolean)
+  var ids = function (a) { return a.map(function (id) { return S.byId[id]; }).filter(Boolean); };
+  l.list = g.kind === 'recent' ? ids(REC.live) : g.kind === 'favs' ? ids(S.favs)
     : g.kind === 'all' ? S.live : S.live.filter(function (c) { return String(c.category_id) === g.id; });
   l.title = groupName(g);
   var p = S.playing, at = p && p.kind === 'live' ? l.list.indexOf(p.ch) : -1;
@@ -421,13 +455,15 @@ function slim(kind, r) {
 function loadCats(v) {
   v.cats = [];
   get(v.kind === 'vod' ? 'get_vod_categories' : 'get_series_categories').then(function (r) {
-    v.cats = (Array.isArray(r) ? r : []).map(function (c) { return { id: c.category_id, name: c.category_name }; });
-    if (v.cats.length) openCat(v, 0); else render();
+    v.cats = [{ id: '__recent' }].concat((Array.isArray(r) ? r : []).map(function (c) { return { id: c.category_id, name: c.category_name }; }));
+    openCat(v, recentOf(v).length || v.cats.length < 2 ? 0 : 1);
   }).catch(function (e) { v.cats = null; msg(t('loadFail') + ': ' + e.message, 4000); });
 }
+function recentOf(v) { return v.kind === 'vod' ? REC.vod : REC.series; }
 function openCat(v, ci) {
   v.ci = ci;
   clearTimeout(v.timer);
+  if (v.cats[ci].id === '__recent') { v.items = recentOf(v).slice(); v.i = 0; scheduleInfo(); return render(); }
   v.timer = setTimeout(function () {
     var still = navToken(), cat = v.cats[ci];
     get(v.kind === 'vod' ? 'get_vod_streams' : 'get_series', { category_id: cat.id }).then(function (r) {
@@ -475,6 +511,11 @@ function openEpisodes(v, s) {
     seasons.forEach(function (sn) { by[sn].sort(function (a, b) { return a.n - b.n; }); });
     if (!seasons.length) return msg(t('noEpisodes'), 3000);
     v.eps = { series: s, seasons: seasons, by: by, si: 0, i: 0 };
+    var last = findRec(REC.series, 'series_id', s.series_id);
+    if (last && last.ep) {
+      var si = seasons.indexOf(String(last.ep.season));
+      if (si >= 0) { v.eps.si = si; by[seasons[si]].forEach(function (x, i) { if (String(x.id) === String(last.ep.id)) v.eps.i = i; }); }
+    }
     S.zone = 'items';
     render();
   }).catch(function (e) { msg(t('loadFail') + ': ' + e.message, 4000); });
@@ -574,11 +615,15 @@ function renderLive() {
   if (l.mode === 'ch') { var s = L.windowStart(l.i, l.list.length, ROWS); epgVisible(l.list.slice(s, s + ROWS)); }
   return h;
 }
+function pbar(r) { return r && r.dur && L.resumeAt(r.pos, r.dur) ? '<span class="pbar"><i style="width:' + Math.round(r.pos * 100 / r.dur) + '%"></i></span>' : ''; }
 function poster(x, focus) {
-  return '<div class="poster' + (focus ? ' focus' : '') + '"><b dir="auto">' + esc(x.name) + '</b>' + img(x.icon) + '</div>';
+  var r = x.stream_id != null ? findRec(REC.vod, 'stream_id', x.stream_id) : findRec(REC.series, 'series_id', x.series_id);
+  return '<div class="poster' + (focus ? ' focus' : '') + '"><b dir="auto">' + esc(x.name) + '</b>' + img(x.icon) + pbar(r && (r.ep || r)) + '</div>';
 }
 function epCard(x, focus) {
-  return '<div class="poster ep' + (focus ? ' focus' : '') + '">' + img(x.icon) + '<span class="num">' + t('ep') + x.n + '</span><b dir="auto">' + esc(x.name) + '</b></div>';
+  var r = V().eps && findRec(REC.series, 'series_id', V().eps.series.series_id);
+  return '<div class="poster ep' + (focus ? ' focus' : '') + '">' + img(x.icon) + '<span class="num">' + t('ep') + x.n + '</span><b dir="auto">' + esc(x.name) + '</b>' +
+    pbar(r && r.ep && String(r.ep.id) === String(x.id) ? r.ep : null) + '</div>';
 }
 function hero(title, meta, plot) {
   return '<div class="hero"><h1 dir="auto">' + esc(title) + '</h1><div class="metarow">' + meta + '</div>' +
@@ -619,7 +664,7 @@ function renderVod() {
   } else setBg(null);
   h += '<div class="cats">' + (v.q ? '<span class="chip on">' + t('results')(v.items.length) + '</span>'
     : !v.cats || !v.cats.length ? '<span class="chip">' + t('loading') + '</span>'
-    : rows(v.cats, v.ci, zc, function (c, f, cur) { return '<span class="chip' + (f ? ' focus' : cur ? ' on' : '') + '" dir="auto">' + esc(c.name) + '</span>'; }, CHIPS)) + '</div>';
+    : rows(v.cats, v.ci, zc, function (c, f, cur) { return '<span class="chip' + (f ? ' focus' : cur ? ' on' : '') + '" dir="auto">' + esc(c.id === '__recent' ? t('recent') : c.name) + '</span>'; }, CHIPS)) + '</div>';
   if (v.items.length) h += grid(v.items, v.i, zi, poster, COLS);
   return h;
 }
@@ -737,9 +782,10 @@ function connect(acc) {
     msg();
     S.tab = 0;
     S.zone = 'items';
-    openLiveGroup(1);
+    var hasRecent = REC.live.some(function (id) { return S.byId[id]; });
+    openLiveGroup(hasRecent ? G_RECENT : G_ALL);
     var last = S.live.indexOf(S.byId[store('last')]);
-    if (last >= 0) { S.lv.i = last; schedulePreview(); render(); }
+    if (!hasRecent && last >= 0) { S.lv.i = last; schedulePreview(); render(); }
   }).catch(function (e) {
     msg();
     showLogin(t('connectFail') + ': ' + e.message, acc);
@@ -830,8 +876,15 @@ function vodKey(k) {
     if (e) e.i = idx; else { v.i = idx; scheduleInfo(); }
     if (k === 'OK') {
       var it = list[idx];
-      if (e) return playVod(L.episodeUrl(S.acc, it.id, it.ext), e.series.name + ' · ' + t('season') + ' ' + e.seasons[e.si] + ' ' + t('ep') + it.n);
-      if (v.kind === 'vod') return playVod(L.vodUrl(S.acc, it.stream_id, it.ext || 'mp4'), it.name);
+      if (e) {
+        var lr = findRec(REC.series, 'series_id', e.series.series_id), at = lr && lr.ep && String(lr.ep.id) === String(it.id) ? L.resumeAt(lr.ep.pos, lr.ep.dur) : 0;
+        return playVod(L.episodeUrl(S.acc, it.id, it.ext), e.series.name + ' · ' + t('season') + ' ' + e.seasons[e.si] + ' ' + t('ep') + it.n, at,
+          { type: 'ep', series: e.series, ep: it, season: e.seasons[e.si] });
+      }
+      if (v.kind === 'vod') {
+        var mr = findRec(REC.vod, 'stream_id', it.stream_id);
+        return playVod(L.vodUrl(S.acc, it.stream_id, it.ext || 'mp4'), it.name, mr ? L.resumeAt(mr.pos, mr.dur) : 0, { type: 'vod', item: it });
+      }
       return openEpisodes(v, it);
     }
     if (k === 'BACK') { if (e) v.eps = null; else if (v.q) { $('search').value = ''; return onSearch(''); } else S.zone = 'cats'; }

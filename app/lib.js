@@ -70,7 +70,16 @@ var L = (function () {
   // Providers send backdrop_path as an array or a string.
   function firstUrl(x) { return Array.isArray(x) ? String(x[0] || '') : String(x || ''); }
 
-  return { normServer: normServer, b64: b64, apiUrl: apiUrl, liveUrl: liveUrl, vodUrl: vodUrl,
+  // Most-recently-used list: item first, older copies (same key) dropped, at most max entries.
+  function mru(list, item, key, max) {
+    var id = key ? key(item) : item;
+    return [item].concat((list || []).filter(function (x) { return (key ? key(x) : x) !== id; })).slice(0, max);
+  }
+
+  // Where to resume (ms): only after 10 s in and before 95 % of the way, else start over.
+  function resumeAt(pos, dur) { return pos > 10000 && (!dur || pos < dur * 0.95) ? Math.floor(pos) : 0; }
+
+  return { mru: mru, resumeAt: resumeAt, normServer: normServer, b64: b64, apiUrl: apiUrl, liveUrl: liveUrl, vodUrl: vodUrl,
     episodeUrl: episodeUrl, timeshiftUrl: timeshiftUrl, windowStart: windowStart,
     norm: norm, progress: progress, runtime: runtime, firstUrl: firstUrl };
 })();
