@@ -8,6 +8,15 @@ The menus are in English or Arabic.
 Your server, username and password are typed on the TV the first time it opens and are kept only
 on the TV. They are not in this folder or in git.
 
+![Live: the channel you rest on plays behind the list, with its guide](docs/screenshots/live.jpg)
+
+| Movies | Episodes | Arabic menus |
+|---|---|---|
+| ![Movies: 2 rows of posters under the focused movie's details](docs/screenshots/movies.jpg) | ![Series: episodes of a season, resume bar on the last one watched](docs/screenshots/series.jpg) | ![Live tab in Arabic, mirrored right to left](docs/screenshots/arabic.jpg) |
+
+The screenshots come from the browser dev mode with the fake provider in `dev/`, so the channels, posters and
+guide are placeholders. The video is Big Buck Bunny (© Blender Foundation, CC BY 3.0).
+
 ## Using it on the TV
 
 The menus switch between English and Arabic in **Settings → Language**, or on the sign-in screen.
